@@ -48,7 +48,7 @@ const carEnds = (c, x, y) => { const g = carG(c.a); return [1, -1].some(k => { c
 // ajutor la volan: din direcțiile apropiate de cea cerută, o alege pe cea care rămâne pe mijlocul drumului și nu dă în copaci
 function roadAim(c, want, wide) {
   const road = (x, y) => { const k = tile(x, y); return k === PATH || k === BRIDGE; }; let b = -1e9, A = want;
-  for (let i = -6; i <= 6; i++) { const o = i * (wide ? .26 : .1), a = want + o, C = Math.cos(a), Z = Math.sin(a); let s = -Math.abs(o) * (wide ? 2 : 4.6); for (const [R, w] of [[45, .8], [85, 1], [130, .9], [180, .7]]) { const x = c.x + C * R, y = c.y + Z * R; if (hitWall({ r: 24, wheels: 1 }, x, y)) { s -= R < 100 ? 4 : 1.6; if (R < 100) break; } else if (road(x, y)) s += w * ((road(x - Z * 34, y + C * 34) ? .5 : 0) + (road(x + Z * 34, y - C * 34) ? .5 : 0) + .4); } if (s > b) { b = s; A = a; } }
+  for (let i = -6; i <= 6; i++) { const o = i * (wide ? .26 : .1), a = want + o, C = Math.cos(a), Z = Math.sin(a); let s = -Math.abs(o) * (wide ? 2 : 4.6); for (const [R, w] of [[45, .8], [85, 1], [130, .9], [180, .7]]) { const x = c.x + C * R, y = c.y + Z * R; if (hitWall({ r: 24, wheels: 1 }, x, y)) { s -= R < 100 ? 4 : 1.6; if (R < 100) break; } else if (road(x, y)) s += w * ((road(x - Z * 34, y + C * 34) ? .5 : 0) + (road(x + Z * 34, y - C * 34) ? .5 : 0) + .4); } if (wide && c.road !== undefined && Math.abs(angTo(a - c.road)) < .3) s += 1.2; if (s > b) { b = s; A = a; } }
   return A;
 }
 function carMove(c, dx, dy) { const was = carEnds(c, c.x, c.y), ok = (x, y) => !hitWall(c, x, y) && (was || !carEnds(c, x, y)); let r = true; if (dx) { if (ok(c.x + dx, c.y)) c.x += dx; else r = false; } if (dy) { if (ok(c.x, c.y + dy)) c.y += dy; else r = false; } return r; }
@@ -65,16 +65,18 @@ function carStep(dt) {
   const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; c.st2 ??= 0; c.rev = Math.max(0, (c.rev || 0) - dt); c.wait = Math.max(0, (c.wait || 0) - dt);
   // roțile din față virează, iar mașina se rotește doar cât merge, în jurul punții din spate, ca una adevărată
   let g = carG(c.a), top = 0, aim = 0; if (l > .15) {
-    const want = Math.atan2(i.y, i.x); c.look = (c.look || 0) - dt; if (c.look <= 0 || c.want === undefined || Math.abs(angTo(want - c.want)) > .12) { c.look = .07; c.want = want; c.road = roadAim(c, want, c.jam > .3); } c.lead = c.lead === undefined ? c.road : c.lead + angTo(c.road - c.lead) * (1 - Math.exp(-dt * 12));
-    const q = angTo(carG(c.lead) - g), Q = Math.abs(q), M = .75 / (1 + Math.abs(c.v) / 400); if (!c.rev && !c.wait && (Q > 2.1 && c.v < 40 || c.jam > .35)) { c.rev = .95; c.jam = 0; } if (c.rev && Q < 1 && c.rev < .6) c.rev = 0;
+    const want = Math.atan2(i.y, i.x); c.look = (c.look || 0) - dt; if (c.look <= 0 || c.want === undefined || Math.abs(angTo(want - c.want)) > .12) { c.look = .07; c.want = want; c.road = roadAim(c, want, c.jam > .3 || c.wide > 0); } c.lead = c.lead === undefined ? c.road : c.lead + angTo(c.road - c.lead) * (1 - Math.exp(-dt * 12));
+    const q = angTo(carG(c.lead) - g), Q = Math.abs(q), M = .75 / (1 + Math.abs(c.v) / 400); if (!c.rev && !c.wait && (Q > 2.1 && c.v < 40 || c.jam > .35)) { c.rev = .95; c.jam = 0; c.wide = 3; c.v = Math.min(c.v, 0); } if (c.rev && Q < 1 && c.rev < .6) c.rev = 0;
     if (c.rev) { top = -95; aim = -Math.sign(q || 1) * M; c.wait = 1; } else { top = 250 * l * (1 - .58 * Math.min(1, Q / 1.5)); aim = clamp(q * 1.5, -M, M); }
     c.v += (top - c.v) * (1 - Math.exp(-dt * (Math.abs(top) < Math.abs(c.v) || top * c.v < 0 ? 3.4 : 1.7)));
   } else { c.v *= Math.exp(-dt * 2.3); c.want = c.lead = undefined; c.rev = c.jam = 0; }
-  c.st2 += clamp(aim - c.st2, -5 * dt, 5 * dt); c.turn = clamp(c.st2, -.6, .6); if (l <= .15 && Math.abs(c.v) < 4) c.v = 0;
+  c.st2 += clamp(aim - c.st2, -5 * dt, 5 * dt); c.turn = clamp(c.st2, -.6, .6); if (l <= .15 && Math.abs(c.v) < 4) c.v = 0; c.wide = Math.max(0, (c.wide || 0) - dt);
+  // merge cu adevărat? dacă în .5 s abia s-a mișcat, e blocată și dă înapoi
+  if (l > .15 && !c.rev && !c.wait) { c.pt = (c.pt || 0) + dt; if (c.pt > .5) { if (c.px !== undefined && Math.hypot(c.x - c.px, c.y - c.py) < 7) c.jam = 1; c.pt = 0; c.px = c.x; c.py = c.y; } } else { c.pt = 0; c.px = undefined; }
   // după o întoarcere botul poate intra puțin într-un copac: mașina se dă singură înapoi
-  for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(g) * 30 * k, c.y + Math.sin(g) * 13 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; } }
+  for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(g) * 30 * k, c.y + Math.sin(g) * 13 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; if (c.v * k > 50) c.v = 50 * k; } }
   const n = Math.ceil(Math.abs(c.v) * dt / 7) || 0; let hit = false; for (let j = 0; j < n; j++) { const e = c.v * dt / n, w = e * Math.tan(c.st2) / 61, a = c.a, g1 = g + w, f = 1 - .16 * Math.abs(Math.sin(c.a)); c.a = carA(g1); if (carMove(c, Math.cos(c.a) * e * f + (Math.cos(g1) - Math.cos(g)) * 30, Math.sin(c.a) * e * f + (Math.sin(g1) - Math.sin(g)) * 30 * CTILT)) g = g1; else { hit = true; g = carG(c.a); } }
-  if (hit && c.rev) { c.rev = 0; c.wait = 1.2; } c.jam = hit && l > .15 ? (c.jam || 0) + dt : Math.max(0, (c.jam || 0) - dt * .5);
+  if (hit && c.rev && c.v < 0) { c.rev = 0; c.wait = 1.2; } c.jam = hit && l > .15 ? (c.jam || 0) + dt : Math.max(0, (c.jam || 0) - dt * .5);
   if (hit) { if (c.v > 185) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 185 ? .5 : 1); } c.spin += c.v * dt / 10.4; carTracks(c, g);
   // lovește ce are în față
   if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 110), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : f.hp > 0 ? .84 : .93; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
