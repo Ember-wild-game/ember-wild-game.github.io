@@ -19,7 +19,7 @@ function carveAt(g, m, start, arena, door, spots, UPH) {
   }
   return null;
 }
-const hard = t => t === SOLID || t === GATE || t === LEDGE || t === LOCK || t === undefined; // oprește loviturile și privirea
+const hard = t => t === SOLID || t === GATE || t === LEDGE || t === LOCK || t === HANG || t === undefined; // oprește loviturile și privirea
 
 /* ---------- desenele terasei ---------- */
 const PIECE = new Map();
@@ -114,12 +114,12 @@ function stairs(dt) {
 }
 // spre ce arată săgeata: mărul cel mai apropiat, sau cheia ori scara dacă mărul e sus
 function goal(p) {
-  const w = G.pow ? null : powChest(); if (G.gateOpen) return G.boss || G.won ? null : w; let b = null, m = 1e9; if (w && G.upOpen) { if ([STEP, DECK].includes(tile(p.x, p.y))) return w; m = dist(w, p); b = w; } for (const o of G.loot) { if (o.k !== 'apple') continue; const q = G.M.up && o.i === G.M.up.i && !G.upOpen ? G.key ? upLock() : G.loot.find(c => c.key && !c.open) || upLock() : o, d = dist(q, p); if (d < m) { m = d; b = q; } } return b;
+  if (G.ck && G.car && !G.car.st && !G.boss) return { x: hangar().x, y: hangar().y + 30 }; const w = G.pow ? null : powChest(); if (G.gateOpen) return G.boss || G.won ? null : w; let b = null, m = 1e9; if (w && G.upOpen) { if ([STEP, DECK].includes(tile(p.x, p.y))) return w; m = dist(w, p); b = w; } for (const o of G.loot) { if (o.k !== 'apple') continue; const q = G.M.up && o.i === G.M.up.i && !G.upOpen ? G.key ? upLock() : G.loot.find(c => c.key && !c.open) || upLock() : o, d = dist(q, p); if (d < m) { m = d; b = q; } } return b;
 }
 
 /* ---------- harta mică și harta mare ---------- */
 const MAP = { up: false };
-const miniCol = t => { const m = G.m; return t === SOLID ? m.mini[1] : t === LIQ ? m.mini[2] : t === GATE || t === LOCK ? '#c4243a' : t === LEDGE ? '#4a2f1a' : t === DECK ? '#b98a55' : t === STEP ? '#e8c48a' : t === PATH || t === BRIDGE ? m.path2 : m.mini[0]; };
+const miniCol = t => { const m = G.m; return t === SOLID ? m.mini[1] : t === LIQ ? m.mini[2] : t === GATE || t === LOCK ? '#c4243a' : t === HANG ? '#c23a28' : t === LEDGE ? '#4a2f1a' : t === DECK ? '#b98a55' : t === STEP ? '#e8c48a' : t === PATH || t === BRIDGE ? m.path2 : m.mini[0]; };
 function miniDot(i) { if (!G.miniBase) return; const c = G.miniBase.getContext('2d'); c.fillStyle = miniCol(G.M.g[i]); c.fillRect(i % W, i / W | 0, 1, 1); }
 const stairIcon = (c, x, y, r) => { ell(c, x, y, r, r, '#2a1220'); const s = r * .24; c.fillStyle = G.upOpen ? '#9be36a' : '#fff3df'; for (let i = 0; i < 4; i++) c.fillRect(x - s * 2.3 + i * s * 1.15, y + s * 1.9 - (i + 1) * s * .98, s * 1.15, (i + 1) * s * .98); };
 const keyIcon = (c, x, y, r) => { ell(c, x, y, r, r, '#2a1220'); c.save(); c.translate(x - r * .12, y - r * .08); keyArt(c, r / 15); c.restore(); };
@@ -127,22 +127,22 @@ const appleIcon = (c, x, y, r) => { ell(c, x, y, r, r, '#5a2a10'); ell(c, x, y, 
 // semnele de pe hartă; z = cât de mari
 function marks(c, k, z) {
   const at = (o, f, r) => f(c, o.x * k, o.y * k, r * z), dot = (o, r, col) => ell(c, o.x * k, o.y * k, r * z, r * z, col), U = G.M.up; for (const f of G.foes) if (f.on || z > 2) dot(f, z > 2 ? 2 : 3, '#ff5a4a');
-  if (U) at(upLock(), stairIcon, 11); for (const o of G.loot) if (o.k === 'apple') at(o, appleIcon, 7); else if (o.key && !o.open) at(o, keyIcon, 12); else if (o.pow && !o.open) at(o, (c, x, y, r) => { c.save(); c.translate(x, y); powIcon(c, ultOf(G.mi), r); c.restore(); }, 11); if (G.gateOpen) { dot(G.M.arena, 8, '#fff'); dot(G.M.arena, 6, '#e23b4e'); }
+  if (U) at(upLock(), stairIcon, 11); if (G.car && !G.car.seats.length) at(G.car.st > 1 ? G.car : { x: hangar().x, y: hangar().y - 70 }, carIcon, 12); for (const o of G.loot) if (o.k === 'apple') at(o, appleIcon, 7); else if (o.key && !o.open) at(o, keyIcon, 12); else if (o.ck && !o.open) at(o, carKeyIcon, 12 + (z > 1 || calm ? 0 : Math.sin(G.t * 4))); else if (o.pow && !o.open) at(o, (c, x, y, r) => { c.save(); c.translate(x, y); powIcon(c, ultOf(G.mi), r); c.restore(); }, 11); if (G.gateOpen) { dot(G.M.arena, 8, '#fff'); dot(G.M.arena, 6, '#e23b4e'); }
   G.ps.forEach((q, i) => { dot(q, 7, '#2a1220'); dot(q, 5, q.down ? '#e23b4e' : G.ps.length > 1 ? TINT[i] : '#fff'); });
 }
 // fundalul hărții mari: pământul adevărat, cu copacii sau zidurile lui, micșorat
 function bigBase() {
   if (G.big) return G.big; const cv = document.createElement('canvas'), k = .4, g = G.M.g; cv.width = W * T * k; cv.height = H * T * k; const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.scale(k, k); c.drawImage(G.ground, 0, 0, W * T, H * T);
-  tinted(G.m, () => { let up = !G.M.up; g.forEach((t, i) => { const x = i % W, y = i / W | 0; if (!up && y > G.M.up.y + G.M.up.h) up = drawFloor(c, false); if (t === SOLID) { if (G.props) { const p = propAt(i); c.save(); c.translate(p.X, p.Y); c.scale(p.z * p.f, p.z); c.drawImage(G.props[p.v], -58, -105, 116, 120); c.restore(); } else c.drawImage(G.walls[(i * 7919 >> 3) % 4 + (g[i + W] !== SOLID ? 4 : 0)], x * T, y * T - 26, T, 74); } if (t === GATE) gateArt(c, x * T, y * T); }); if (!up) drawFloor(c, false); if (G.M.up && !G.upOpen) drawGrille(c, false); for (const o of upWild()) drawWild(c, o, false); const ps = G.ps; G.ps = []; for (const o of upTrees()) drawTree(c, o, false); G.ps = ps; }); return G.big = cv;
+  tinted(G.m, () => { let up = !G.M.up; g.forEach((t, i) => { const x = i % W, y = i / W | 0; if (!up && y > G.M.up.y + G.M.up.h) up = drawFloor(c, false); if (t === SOLID) { if (G.props) { const p = propAt(i); c.save(); c.translate(p.X, p.Y); c.scale(p.z * p.f, p.z); c.drawImage(G.props[p.v], -58, -105, 116, 120); c.restore(); } else c.drawImage(G.walls[(i * 7919 >> 3) % 4 + (g[i + W] !== SOLID ? 4 : 0)], x * T, y * T - 26, T, 74); } if (t === GATE) gateArt(c, x * T, y * T); }); if (!up) drawFloor(c, false); if (G.M.up && !G.upOpen) drawGrille(c, false); if (G.M.car) { const h = hangar(); c.save(); c.translate(h.x, h.y); hangarArt(c); c.translate(0, -78); hangarDoor(c); c.restore(); } for (const o of upWild()) drawWild(c, o, false); const ps = G.ps; G.ps = []; for (const o of upTrees()) drawTree(c, o, false); G.ps = ps; }); return G.big = cv;
 }
 function drawBig() { const cv = $('bigc'), c = cv.getContext('2d'), k = cv.width / (W * T); c.imageSmoothingQuality = 'high'; c.drawImage(bigBase(), 0, 0, cv.width, cv.height); marks(c, k, clamp(cv.width / (cv.clientWidth || 800) * 1.35, 2.2, 5)); }
 function openMap() {
   if (mode !== 'play' || BAG.up || MAP.up || !G) return; release(); MAP.up = true; MAP.at = performance.now(); if (!online()) mode = 'map'; $('bigmap').hidden = false; drawBig(); MAP.at = performance.now(); $('bigx').focus({ preventScroll: true }); SFX.zip();
-  $('bigmap').querySelectorAll('.lg canvas').forEach((cv, i) => { const c = cv.getContext('2d'); c.clearRect(0, 0, 48, 48); [() => { ell(c, 24, 24, 17, 17, '#2a1220'); ell(c, 24, 24, 12, 12, '#fff'); }, () => appleIcon(c, 24, 24, 17), () => keyIcon(c, 24, 24, 23), () => stairIcon(c, 24, 24, 22), () => { c.save(); c.translate(24, 24); powIcon(c, ultOf(G.mi), 19); c.restore(); }, () => ell(c, 24, 24, 9, 9, '#ff5a4a')][i](); });
+  $('bigmap').querySelectorAll('.lg canvas').forEach((cv, i) => { const c = cv.getContext('2d'); c.clearRect(0, 0, 48, 48); [() => { ell(c, 24, 24, 17, 17, '#2a1220'); ell(c, 24, 24, 12, 12, '#fff'); }, () => appleIcon(c, 24, 24, 17), () => keyIcon(c, 24, 24, 23), () => stairIcon(c, 24, 24, 22), () => { c.save(); c.translate(24, 24); powIcon(c, ultOf(G.mi), 19); c.restore(); }, () => carKeyIcon(c, 24, 24, 21), () => carIcon(c, 24, 24, 22), () => ell(c, 24, 24, 9, 9, '#ff5a4a')][i](); });
 }
 function shutMap() { if (!MAP.up) return; MAP.up = false; $('bigmap').hidden = true; if (mode === 'map') { mode = 'play'; last = performance.now(); } }
 function initMap() {
-  $('bigmap').innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Map"><canvas id="bigc" width="1230" height="922"></canvas><div class="lgs">${['You', 'Golden apple', 'Key', 'Stairs', 'Boss power', 'Enemy'].map(t => `<span class="lg"><canvas width="48" height="48"></canvas>${t}</span>`).join('')}</div></div><button class="big" id="bigx">Close</button>`;
+  $('bigmap').innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Map"><canvas id="bigc" width="1230" height="922"></canvas><div class="lgs">${['You', 'Golden apple', 'Key', 'Stairs', 'Boss power', 'Car key', 'Car', 'Enemy'].map(t => `<span class="lg"><canvas width="48" height="48"></canvas>${t}</span>`).join('')}</div></div><button class="big" id="bigx">Close</button>`;
   $('mini').addEventListener('click', () => { wake(); openMap(); }); $('bigmap').addEventListener('click', () => { if (performance.now() - MAP.at > 350) shutMap(); });
 }
 function mapKey(e) { if (e.code === 'Tab' && (MAP.up || mode === 'play' && !BAG.up)) { e.preventDefault(); if (!e.repeat) MAP.up ? shutMap() : openMap(); return true; } if (!MAP.up) return false; if (e.code === 'Escape') shutMap(); else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); shutMap(); } return mode !== 'play' || e.code === 'Escape'; }

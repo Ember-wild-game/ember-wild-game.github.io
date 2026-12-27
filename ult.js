@@ -88,7 +88,7 @@ function giftArt(c, e) {
 
 /* ---------- butonul ---------- */
 const powUser = () => duo() ? G.ps.find(p => !p.down && !(p.bp > 0)) || G.ps[0] : G.me; // în doi pe același ecran, butonul e al amândurora
-function powPress() { if (mode !== 'play' || BAG.up || MAP.up || !G.pow) return; const p = powUser(); if (p.down) return; if (guest()) { if (!(p.bp > 0)) { NET.nb = (NET.nb || 0) + 1; NET.acc = 9; } } else as(p, ult); }
+function powPress() { if (mode !== 'play' || BAG.up || MAP.up || !G.pow) return; const p = powUser(); if (p.down || p.ride) return; if (guest()) { if (!(p.bp > 0)) { NET.nb = (NET.nb || 0) + 1; NET.acc = 9; } } else as(p, ult); }
 function powHud() {
   const b = $('pu'), on = !!G.pow; if (b.hidden === on) b.hidden = !on; if ($('kult').hidden === on) $('kult').hidden = !on; if (!on) return; const s = ultOf(G.mi), h = clamp((powUser().bp || 0) / ULTCD, 0, 1) * 100 + '%';
   if (b.sig !== s) { b.sig = s; const c = b.querySelector('canvas').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 144, 144); c.translate(72, 72); powIcon(c, s, 62); b.setAttribute('aria-label', ULTS[s].n); $('kultn').textContent = ULTS[s].n.toLowerCase(); } b.querySelector('i').style.height = h; $('ku').style.width = h; const hot = !!G.boss && h === '0%'; if (b.hot !== hot) { b.hot = hot; b.classList.toggle('hot', hot); }

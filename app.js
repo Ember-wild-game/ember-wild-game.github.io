@@ -15,7 +15,7 @@ for (const t of ['touchend', 'click', 'keydown']) addEventListener(t, soundTap, 
   window.onSave = json => { P?.set({ key: KEY, value: json }).catch(() => { }); };
   // toate deodată, dar rulate în ordine
   let n = 0;
-  await Promise.all(['art.js', 'world.js', 'music.js', 'net.js', 'bagart.js', 'bag.js', 'shop.js', 'floor.js', 'ult.js', 'real.js', 'nature.js', 'model.js', 'light.js', 'game.js', 'cloud.js'].map(src => new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = () => { document.getElementById('startbar').style.width = 6 + ++n * 2 + '%'; ok(); }; s.onerror = no; document.body.append(s); })));
+  await Promise.all(['art.js', 'world.js', 'music.js', 'net.js', 'bagart.js', 'bag.js', 'shop.js', 'floor.js', 'ult.js', 'car.js', 'real.js', 'nature.js', 'model.js', 'light.js', 'game.js', 'cloud.js'].map(src => new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = () => { document.getElementById('startbar').style.width = 6 + ++n * 2 + '%'; ok(); }; s.onerror = no; document.body.append(s); })));
   // fără online: butonul pornește direct jocul în doi pe același ecran
   const b = $('bfriends'); b.textContent = 'Two players'; b.onclick = () => { wake(); save.duo = true; pickP = 1; store(); drawMenu(); center(); };
   store(); document.body.append(Object.assign(document.createElement('script'), { src: 'start.js' }));
