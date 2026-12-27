@@ -42,8 +42,18 @@ function carUse(p) {
 }
 function carPress() { if (mode !== 'play' || BAG.up || MAP.up || !G.car) return; const p = duo() ? G.ps.find(q => q.ride) || G.ps.find(seatFree) || G.me : G.me; if (guest()) { NET.nc = (NET.nc || 0) + 1; NET.acc = 9; } else as(p, () => carUse(p)); }
 // botul și spatele mașinii: o ating copacii și zidurile
-const carEnds = (c, x, y) => [1, -1].some(k => { const e = { r: 13, wheels: 1 }; return hitWall(e, x + Math.cos(c.a) * 30 * k, y + Math.sin(c.a) * 17 * k); });
+// camera se uită de sus, aplecată: pe pământ mașina e întoarsă altfel decât se vede direcția pe ecran
+const CTILT = .408, carYaw = a => Math.atan2(Math.cos(a), Math.sin(a) / CTILT), carG = a => Math.atan2(Math.sin(a) / CTILT, Math.cos(a)), carA = g => Math.atan2(Math.sin(g) * CTILT, Math.cos(g)), angTo = q => { q %= TAU; return q > Math.PI ? q - TAU : q < -Math.PI ? q + TAU : q; };
+const carEnds = (c, x, y) => { const g = carG(c.a); return [1, -1].some(k => { const e = { r: 13, wheels: 1 }; return hitWall(e, x + Math.cos(g) * 34 * k, y + Math.sin(g) * 15 * k); }); };
+// ajutor la volan: din direcțiile apropiate de cea cerută, o alege pe cea care rămâne pe mijlocul drumului și nu dă în copaci
+function roadAim(c, want, wide) {
+  const road = (x, y) => { const k = tile(x, y); return k === PATH || k === BRIDGE; }; let b = -1e9, A = want;
+  for (let i = -6; i <= 6; i++) { const o = i * (wide ? .26 : .1), a = want + o, C = Math.cos(a), Z = Math.sin(a); let s = -Math.abs(o) * (wide ? 2 : 4.6); for (const [R, w] of [[45, .8], [85, 1], [130, .9], [180, .7]]) { const x = c.x + C * R, y = c.y + Z * R; if (hitWall({ r: 24, wheels: 1 }, x, y)) { s -= R < 100 ? 4 : 1.6; if (R < 100) break; } else if (road(x, y)) s += w * ((road(x - Z * 34, y + C * 34) ? .5 : 0) + (road(x + Z * 34, y - C * 34) ? .5 : 0) + .4); } if (s > b) { b = s; A = a; } }
+  return A;
+}
 function carMove(c, dx, dy) { const was = carEnds(c, c.x, c.y), ok = (x, y) => !hitWall(c, x, y) && (was || !carEnds(c, x, y)); let r = true; if (dx) { if (ok(c.x + dx, c.y)) c.x += dx; else r = false; } if (dy) { if (ok(c.x, c.y + dy)) c.y += dy; else r = false; } return r; }
+// urmele roților din spate, din loc în loc
+function carTracks(c, g) { const S = G.steps ||= []; if (c.mx !== undefined && Math.hypot(c.x - c.mx, c.y - c.my) < 9) return; c.mx = c.x; c.my = c.y; if (tile(c.x, c.y) === BRIDGE) return; for (const q of [-1, 1]) S.push({ x: c.x - Math.cos(g) * 30 - Math.sin(g) * 22 * q, y: c.y + 7 + (-Math.sin(g) * 30 + Math.cos(g) * 22 * q) * CTILT, a: c.a, z: 1.15, t: G.t }); }
 function carRoll(c) { // iese singură din hangar, după ce se ridică ușa
   const h = hangar(), k = clamp((c.t - 1) / 1.1, 0, 1), e = k * k * (3 - 2 * k), y = h.y - 34 + 100 * e; c.v = k > 0 && k < 1 ? 100 : 0; c.spin += (y - c.y) / 11; c.x = h.x; c.y = y; c.a = Math.PI / 2; return k >= 1;
 }
@@ -52,25 +62,32 @@ function carStep(dt) {
     const h = hangar(), p = G.ps.find(p => !p.down && Math.abs(p.x - h.x) < 90 && p.y > h.y - 20 && p.y < h.y + 62); G.hint2 = Math.max(0, (G.hint2 || 0) - dt); if (p) { if (G.ck) openHangar(); else if (!G.hint2) { G.hint2 = 6; say('The hangar is locked. The car key is in the red chest on the map', 3.5); } } return; }
   if (c.st === 1) { c.t += dt; if (carRoll(c)) { c.st = 2; c.v = 0; } return; }
   for (const p of [...c.seats]) if (!G.ps.includes(p)) c.seats.splice(c.seats.indexOf(p), 1); else if (p.down) rideOut(p);
-  const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; let turn = 0;
-  if (l > .15) { let q = (Math.atan2(i.y, i.x) - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; const w = (2.6 + 1.9 * clamp(c.v / 200, 0, 1)) * dt; turn = clamp(q, -w, w); c.a += turn; const top = 250 * l * (Math.abs(q) > 1.3 ? .45 : 1); c.v += (top - c.v) * (1 - Math.exp(-dt * (top < c.v ? 2.6 : 1.9))); } else c.v *= Math.exp(-dt * 2.3);
-  c.turn += (clamp(turn / Math.max(dt, .001) / 3, -.5, .5) - c.turn) * Math.min(1, dt * 9); if (c.v < 4) c.v = 0;
+  const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; c.st2 ??= 0; c.rev = Math.max(0, (c.rev || 0) - dt); c.wait = Math.max(0, (c.wait || 0) - dt);
+  // roțile din față virează, iar mașina se rotește doar cât merge, în jurul punții din spate, ca una adevărată
+  let g = carG(c.a), top = 0, aim = 0; if (l > .15) {
+    const want = Math.atan2(i.y, i.x); c.look = (c.look || 0) - dt; if (c.look <= 0 || c.want === undefined || Math.abs(angTo(want - c.want)) > .12) { c.look = .07; c.want = want; c.road = roadAim(c, want, c.jam > .3); } c.lead = c.lead === undefined ? c.road : c.lead + angTo(c.road - c.lead) * (1 - Math.exp(-dt * 12));
+    const q = angTo(carG(c.lead) - g), Q = Math.abs(q), M = .75 / (1 + Math.abs(c.v) / 400); if (!c.rev && !c.wait && (Q > 2.1 && c.v < 40 || c.jam > .35)) { c.rev = .95; c.jam = 0; } if (c.rev && Q < 1 && c.rev < .6) c.rev = 0;
+    if (c.rev) { top = -95; aim = -Math.sign(q || 1) * M; c.wait = 1; } else { top = 250 * l * (1 - .58 * Math.min(1, Q / 1.5)); aim = clamp(q * 1.5, -M, M); }
+    c.v += (top - c.v) * (1 - Math.exp(-dt * (Math.abs(top) < Math.abs(c.v) || top * c.v < 0 ? 3.4 : 1.7)));
+  } else { c.v *= Math.exp(-dt * 2.3); c.want = c.lead = undefined; c.rev = c.jam = 0; }
+  c.st2 += clamp(aim - c.st2, -5 * dt, 5 * dt); c.turn = clamp(c.st2, -.6, .6); if (l <= .15 && Math.abs(c.v) < 4) c.v = 0;
   // după o întoarcere botul poate intra puțin într-un copac: mașina se dă singură înapoi
-  for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(c.a) * 30 * k, c.y + Math.sin(c.a) * 17 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; } }
-  const n = Math.ceil(c.v * dt / 9) || 0; let hit = false; for (let j = 0; j < n; j++) if (!carMove(c, Math.cos(c.a) * c.v * dt / n, Math.sin(c.a) * c.v * dt / n)) hit = true;
-  if (hit) { if (c.v > 185) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 185 ? .5 : 1); } c.spin += c.v * dt / 11;
+  for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(g) * 30 * k, c.y + Math.sin(g) * 13 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; } }
+  const n = Math.ceil(Math.abs(c.v) * dt / 7) || 0; let hit = false; for (let j = 0; j < n; j++) { const e = c.v * dt / n, w = e * Math.tan(c.st2) / 61, a = c.a, g1 = g + w, f = 1 - .16 * Math.abs(Math.sin(c.a)); c.a = carA(g1); if (carMove(c, Math.cos(c.a) * e * f + (Math.cos(g1) - Math.cos(g)) * 30, Math.sin(c.a) * e * f + (Math.sin(g1) - Math.sin(g)) * 30 * CTILT)) g = g1; else { hit = true; g = carG(c.a); } }
+  if (hit && c.rev) { c.rev = 0; c.wait = 1.2; } c.jam = hit && l > .15 ? (c.jam || 0) + dt : Math.max(0, (c.jam || 0) - dt * .5);
+  if (hit) { if (c.v > 185) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 185 ? .5 : 1); } c.spin += c.v * dt / 10.4; carTracks(c, g);
   // lovește ce are în față
   if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 110), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : f.hp > 0 ? .84 : .93; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
   for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); if (Math.abs(p.fx) > .2) p.face = Math.sign(p.fx); }
 }
 // prietenul din rețea: mașina alunecă lin spre locul trimis de gazdă
 function carGuest(dt) {
-  const c = G.car; if (!c || !c.st) return; if (c.st === 1) { c.t += dt; carRoll(c); return; } if (c.tx === undefined) return; const k = 1 - Math.exp(-dt * 13), far = Math.hypot(c.tx - c.x, c.ty - c.y) > 300; c.x += (c.tx - c.x) * (far ? 1 : k); c.y += (c.ty - c.y) * (far ? 1 : k); let q = (c.ta - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; c.a += q * k; c.turn += (clamp(q * 3, -.5, .5) - c.turn) * k; c.spin += c.v * dt / 11; for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); }
+  const c = G.car; if (!c || !c.st) return; if (c.st === 1) { c.t += dt; carRoll(c); return; } if (c.tx === undefined) return; const k = 1 - Math.exp(-dt * 13), far = Math.hypot(c.tx - c.x, c.ty - c.y) > 300; c.x += (c.tx - c.x) * (far ? 1 : k); c.y += (c.ty - c.y) * (far ? 1 : k); let q = (c.ta - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; c.a += q * k; c.turn += (clamp(q * 3, -.5, .5) - c.turn) * k * .5; c.spin += c.v * dt / 11; for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); }
 }
 const carOut = () => { const c = G.car; return c ? [c.st, R1(c.x), R1(c.y), R1(c.a % TAU * 100), R1(c.v), 0, 0, G.ck ? 1 : 0, c.seats.map(p => G.ps.indexOf(p))] : 0; };
 function carIn(s, fresh) {
   const c = G.car; if (!c || !Array.isArray(s)) return; if (s[7] && !G.ck) { if (fresh) G.ck = 1; else takeCarKey(G.loot.find(o => o.ck) || G.me); } const st = clamp(N(s[0]) | 0, 0, 2);
-  if (st === 1 && !c.st) openHangar(); if (st === 2 && c.st < 2) { c.st = 2; c.x = N(s[1]); c.y = N(s[2]); c.a = N(s[3]) / 100; } if (st < 2) return; c.tx = clamp(N(s[1]), 0, W * T); c.ty = clamp(N(s[2]), 0, H * T); c.ta = N(s[3]) / 100; c.v = clamp(N(s[4]), 0, 700);
+  if (st === 1 && !c.st) openHangar(); if (st === 2 && c.st < 2) { c.st = 2; c.x = N(s[1]); c.y = N(s[2]); c.a = N(s[3]) / 100; } if (st < 2) return; c.tx = clamp(N(s[1]), 0, W * T); c.ty = clamp(N(s[2]), 0, H * T); c.ta = N(s[3]) / 100; c.v = clamp(N(s[4]), -200, 700);
   c.seats = (Array.isArray(s[8]) ? s[8] : []).slice(0, 4).map(i => G.ps[i | 0]).filter(Boolean); for (const p of G.ps) p.ride = c.seats.includes(p);
 }
 // praful din urma roților
@@ -86,7 +103,7 @@ let ENG = null;
 function carSound() {
   const c = G?.car, on = !!c && mode === 'play' && !save.mute && AC && AC.state === 'running' && (c.seats.length > 0 || c.st === 1 && c.t > .9); if (!on && !ENG) return;
   if (!ENG) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(AC.destination); o.start(); o2.start(); ENG = { o, o2, f, g }; }
-  const t = AC.currentTime, v = on ? c.v : 0, h = 44 + v * .17; ENG.o.frequency.setTargetAtTime(h, t, .08); ENG.o2.frequency.setTargetAtTime(h * .502, t, .08); ENG.f.frequency.setTargetAtTime(260 + v * 1.6, t, .1); ENG.g.gain.setTargetAtTime(on ? .035 + v * .00005 : 0, t, .07);
+  const t = AC.currentTime, v = on ? Math.abs(c.v) : 0, h = 44 + v * .17; ENG.o.frequency.setTargetAtTime(h, t, .08); ENG.o2.frequency.setTargetAtTime(h * .502, t, .08); ENG.f.frequency.setTargetAtTime(260 + v * 1.6, t, .1); ENG.g.gain.setTargetAtTime(on ? .035 + v * .00005 : 0, t, .07);
 }
 
 /* ---------- butoanele ---------- */
@@ -160,7 +177,7 @@ function drawHangar(c, Q, land, inUp) {
 }
 // mașina 3D; fără placă video se desenează din cutii simple
 function drawCar(c, Q, three, Z3, land, inUp, put) {
-  const k = G.car; if (!k || !k.st || k.st === 1 && k.t < .15 || !inUp(k.x, k.y - 20, 110, 90)) return; const lights = k.seats.length > 0 || k.st === 1, s = { t: G.t, spin: k.spin, turn: k.turn, v: k.v, lights, paint: CARC[G.m.b] || CARC[0], who: k.seats.map(p => p.look) }, q3 = three && D3.add(Z3, Math.atan2(Math.cos(k.a), Math.sin(k.a)), 1.95, () => D3.car(s));
+  const k = G.car; if (!k || !k.st || k.st === 1 && k.t < .15 || !inUp(k.x, k.y - 20, 110, 90)) return; const lights = k.seats.length > 0 || k.st === 1, s = { t: G.t, spin: k.spin, turn: k.turn, v: k.v, lights, paint: CARC[G.m.b] || CARC[0], who: k.seats.map(p => p.look) }, q3 = three && D3.add(Z3, carYaw(k.a), 1.95, () => D3.car(s));
   Q.push([k.y + 14, () => { if (q3 && land) LAND.car(q3, k, lights); else if (q3) put({ x: k.x, y: k.y, hurt: 0, t: 0 }, q3); else carFlat(c, k, s); }]);
 }
 function carFlat(c, k, s) {
