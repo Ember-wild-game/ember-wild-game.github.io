@@ -96,7 +96,7 @@ function begin(mi, hero, got = [], who = party(), pow = 0) {
   G.car = newCar(); G.ck = 0; requestAnimationFrame(drawIcon);
   G.me = G.p = G.ps.find(p => p.peer && p.peer === NET.me) || G.ps[0]; G.h = G.me.h; G.hero = G.me.hero;
   tinted(m, () => { G.ground = paintGround(mi, M); }); G.props = m.kind === 'fort' ? null : props(mi); G.walls = G.props ? null : wallArt(m); castShadows(); plant(); LAND.load();
-  D3.warm([...G.ps.map(p => () => D3.man({ ...p.look, lamp: true }, { t: 1, atk: 0 })), ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).flatMap(k => [0, 1].map(w => () => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: w })))), ...[0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: w })))]);
+  D3.warm([() => D3.car({ t: 0, spin: 0, turn: 0, v: 0, lights: 0, paint: '#ffffff', who: [] }), ...G.ps.map(p => () => D3.man({ ...p.look, lamp: true }, { t: 1, atk: 0 })), ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).flatMap(k => [0, 1].map(w => () => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: w })))), ...[0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: w })))]);
   const r = rng(m.seed + 99), free = []; M.reach.forEach((d, i) => { if (d > 11 && M.g[i] !== BRIDGE && M.g[i] !== STEP) free.push({ x: i % W * T + 24, y: (i / W | 0) * T + 24 }); });
   const at = () => free[r() * free.length | 0];
   M.spots.forEach((s, i) => { if (got.includes(i)) { G.got.push(i); return; } G.loot.push({ k: 'apple', i, ...s, t: 0 }); for (let j = 0; j < 4; j++) { const a = j * TAU / 4 + .7; foe(m.foes[j % 3], s.x + Math.cos(a) * 85, s.y + Math.sin(a) * 85); } });
@@ -234,7 +234,7 @@ function stepPlayer(p, dt) {
   const i = p.peer ? netInput(p) : localInput(p.ctl);
   if (p.down) { if (p.item >= 0) { putBack(p); keepBag(p); } p.mv = false; const by = G.ps.some(q => !q.down && dist(q, p) < 62); p.rev = clamp(p.rev + (by ? dt : -dt), 0, 2.5); if (p.rev >= 2.5) { p.down = false; p.hp = Math.round(p.max * .4); p.inv = 2; p.rev = 0; SFX.heal(); bits(p.x, p.y, '#9be36a', 20); num(p.x, p.y, '+' + p.hp, '#9be36a'); } return; }
   if (i.use >= 0) { useItem(p, i.use); } holdStep(p, dt); if (mode !== 'play') return;
-  if (i.car) carUse(p); if (p.ride) { p.ci = i; if (i.dash) p.nit = 1; } else { if (i.dash) dash(); if (i.special) special(); if (i.ult) ult(); walkPlayer(p, dt, i); }
+  if (i.car) carUse(p); if (p.ride) { p.ci = i; } else { if (i.dash) dash(); if (i.special) special(); if (i.ult) ult(); walkPlayer(p, dt, i); }
   for (const k of ['cool', 'sp', 'dash', 'dcd', 'inv', 'hurt', 'rage', 'van', 'shield', 'song', 'lunge', 'regen', 'sharp', 'iron', 'bp']) p[k] = Math.max(0, p[k] - dt); p.atk = Math.max(0, p.atk - dt * 4.5); if (p.regen > 0) p.hp = Math.min(p.max, p.hp + p.max * .05 * dt);
   if (p.lunge > 0) for (const f of [...all()]) if (!p.cut.includes(f) && dist(f, p) < 34 + f.r) { p.cut.push(f); hurt(f, power() * 3, p.x, p.y, 200); }
   if ((p.tick -= dt) < 0) { p.tick = .3; if (p.shield > 0) area(62, f => hurt(f, power() * .6, p.x, p.y, 200)); if (p.song > 0) for (const q of G.ps) if (!q.down && q.hp < q.max && dist(q, p) < 200) { q.hp = Math.min(q.max, q.hp + q.max * .025); bits(q.x, q.y, '#9be36a', 2, 60); } }
@@ -464,7 +464,7 @@ $('play').onclick = () => { if (guest()) return; wake(); const b = $('play'); if
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'act', KeyJ: 'act' };
 const KEYS2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyK: 'act', Enter: 'act' };
 function press(i, what) { // eschivă sau putere; prietenul din rețea o cere gazdei
-  if (mode !== 'play' || BAG.up || MAP.up) return; const p = duo() ? G.ps[i] : G.me; if (p.down) return; if (p.ride) { if (what !== 'dash') return; if (guest()) { NET.nd++; NET.acc = 9; } else p.nit = 1; return; }
+  if (mode !== 'play' || BAG.up || MAP.up) return; const p = duo() ? G.ps[i] : G.me; if (p.down) return; if (p.ride) return;
   if (guest()) { if (what === 'dash') { if (p.dcd <= 0) { dash(); NET.nd++; } } else if (p.sp <= 0) NET.ns++; NET.acc = 9; } else as(p, what === 'dash' ? dash : special);
 }
 addEventListener('keydown', e => { if (bagKey(e) || mapKey(e)) return; if (mode === 'menu' && $('veil').hidden && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); return choose(heroNow() + (e.key === 'ArrowLeft' ? -1 : 1)); } if (mode === 'pause' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) return resume(); if (mode !== 'play') return; wake(); if (duo()) { const k = KEYS2[e.code]; if (k) { key2[k] = true; return e.preventDefault(); } if (!e.repeat) { if (e.code === 'KeyO') return press(1, 'special'); if (e.code === 'KeyL' || e.code === 'ShiftRight') return press(1, 'dash'); } } const k = KEYS[e.code]; if (k) { key[k] = true; if (k === 'act') mouse.on = false; e.preventDefault(); } if (e.repeat) return; if (e.code === 'KeyF') lampKey(); if (e.code === 'KeyQ') powPress(); if (e.code === 'KeyC') carPress(); if (e.code === 'KeyE' || e.code === 'KeyK') press(0, 'special'); if (e.key === 'Shift' || e.code === 'KeyL') press(0, 'dash'); if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyM') { save.mute = !save.mute; store(); say(save.mute ? 'Sound off' : 'Sound on', 1); } });
@@ -486,7 +486,7 @@ function frame(now) {
   if (!G) return;
   if (mode === 'play') { if (guest()) guestUpdate(dt); else if (G.stop > 0) G.stop -= dt; else update(dt); }
   else if (mode === 'over') { G.t += dt; G.shake = Math.max(0, G.shake - dt * 24); G.bits = G.bits.filter(b => { b.l -= dt * .6; b.x += b.vx * dt; b.y += b.vy * dt; return b.l > 0; }); }
-  carSound(); if (G) { render(); hud(); if (MAP.up && online() && now - (MAP.t || 0) > 150) { MAP.t = now; drawBig(); } }
+  carSound(); rainSound(); if (G) { render(); hud(); if (MAP.up && online() && now - (MAP.t || 0) > 150) { MAP.t = now; drawBig(); } }
 }
 let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(resize, 60); }).observe(document.documentElement);
 const boot = d => { if (d?.save) load(d.save); save.map = Math.min(save.map, save.open); save.hero = HEROES[save.hero] ? save.hero : 0; wd = save.map / 6 | 0; drawMenu(); resize(); center(); if (d?.run) { begin(d.run.mi, d.run.hero, d.run.got, undefined, d.run.pow ? 1 : 0); pause(); } requestAnimationFrame(frame); };

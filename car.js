@@ -1,5 +1,5 @@
 // Mașina: pe fiecare hartă stă încuiată într-un hangar. Cheia ei e într-un cufăr roșu, arătat pe harta mică.
-// Cu ea mergi repede, dai nitro și lovești dușmanii. Gazda (sau jocul de unul singur) o mișcă, prietenii o văd.
+// Cu ea mergi repede și lovești dușmanii. Gazda (sau jocul de unul singur) o mișcă, prietenii o văd.
 const HGW = 5, HGB = 5, HGH = 8; // locul hangarului, în casete: 5 lățime, 5 rânduri de clădire, 3 rânduri de drum în față
 // alege un loc pentru hangar, îl sapă în hartă, îl leagă de cel mai apropiat drum și alege unde stă cheia
 function carveCar(g, m, start, arena, door, spots, up) {
@@ -27,7 +27,7 @@ function carveCar(g, m, start, arena, door, spots, up) {
 /* ---------- starea și comenzile ---------- */
 const CARC = ['#9a3f22', '#56616c', '#2f6480', '#3a3438', '#5c6e34', '#5f3c80', '#b8702a', '#c05a80', '#3f7078', '#ad5a1c', '#2c8890', '#8a5a34']; // vopseaua, după lume
 const hangar = () => { const U = G.M.car; return U && { x: (U.x + HGW / 2) * T, y: (U.y + HGB) * T }; };
-function newCar() { const h = hangar(); return h ? { st: 0, t: 0, x: h.x, y: h.y - 34, a: Math.PI / 2, v: 0, seats: [], n: 1, boost: false, spin: 0, turn: 0, r: 28, wheels: 1, dust: 0 } : null; }
+function newCar() { const h = hangar(); return h ? { st: 0, t: 0, x: h.x, y: h.y - 34, a: Math.PI / 2, v: 0, seats: [], spin: 0, turn: 0, r: 28, wheels: 1, dust: 0 } : null; }
 function takeCarKey(o) { if (G.ck) return; G.ck = 1; say('You found the car key. The hangar is on the map', 4); num(o.x, o.y, 'Car key', '#ff8a5a'); }
 function openHangar() { const c = G.car; if (!c || c.st) return; c.st = 1; c.t = 0; SFX.gate(); say('The hangar is open. Get in the car', 4); }
 const seatFree = p => { const c = G.car; return !!c && c.st === 2 && !p.down && !p.ride && c.seats.length < 4 && dist(p, c) < 92; };
@@ -38,7 +38,7 @@ function rideOut(p) {
 // urcă sau coboară; în doi pe același ecran, amândoi odată
 function carUse(p) {
   const c = G.car; if (!c || p.down) return; const L = duo() ? G.ps.filter(q => !q.down) : [p]; if (p.ride) { L.forEach(q => q.ride && rideOut(q)); SFX.zip(); return; }
-  if (!seatFree(p)) return; for (const q of L) { q.ride = true; q.nit = 0; q.x = c.x; q.y = c.y; q.dash = q.lunge = 0; c.seats.push(q); } SFX.power(); say(touching() ? 'Drag to drive. Hold Nitro to go faster' : 'Drive with the move keys. Hold Space for nitro', 3);
+  if (!seatFree(p)) return; for (const q of L) { q.ride = true; q.x = c.x; q.y = c.y; q.dash = q.lunge = 0; c.seats.push(q); } SFX.power(); say(touching() ? 'Drag to drive. Run the enemies over' : 'Drive with the move keys. Run the enemies over', 3);
 }
 function carPress() { if (mode !== 'play' || BAG.up || MAP.up || !G.car) return; const p = duo() ? G.ps.find(q => q.ride) || G.ps.find(seatFree) || G.me : G.me; if (guest()) { NET.nc = (NET.nc || 0) + 1; NET.acc = 9; } else as(p, () => carUse(p)); }
 // botul și spatele mașinii: o ating copacii și zidurile
@@ -52,29 +52,28 @@ function carStep(dt) {
     const h = hangar(), p = G.ps.find(p => !p.down && Math.abs(p.x - h.x) < 90 && p.y > h.y - 20 && p.y < h.y + 62); G.hint2 = Math.max(0, (G.hint2 || 0) - dt); if (p) { if (G.ck) openHangar(); else if (!G.hint2) { G.hint2 = 6; say('The hangar is locked. The car key is in the red chest on the map', 3.5); } } return; }
   if (c.st === 1) { c.t += dt; if (carRoll(c)) { c.st = 2; c.v = 0; } return; }
   for (const p of [...c.seats]) if (!G.ps.includes(p)) c.seats.splice(c.seats.indexOf(p), 1); else if (p.down) rideOut(p);
-  const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; if (d) d.nit = Math.max(0, (d.nit || 0) - dt);
-  c.boost = !!d && l > .15 && (i.act && !(duo() && touching()) || d.nit > 0) && c.n > (c.boost ? 0 : .12); c.n = clamp(c.n + (c.boost ? -dt / 2.6 : dt / 6), 0, 1); let turn = 0;
-  if (l > .15) { let q = (Math.atan2(i.y, i.x) - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; const w = (2.6 + 1.9 * clamp(c.v / 200, 0, 1)) * dt; turn = clamp(q, -w, w); c.a += turn; const top = (c.boost ? 590 : 345) * l * (Math.abs(q) > 1.3 ? .45 : 1); c.v += (top - c.v) * (1 - Math.exp(-dt * (c.boost ? 3.4 : top < c.v ? 2.6 : 1.9))); } else c.v *= Math.exp(-dt * 2.3);
-  c.turn += (clamp(turn / dt / 3, -.5, .5) - c.turn) * Math.min(1, dt * 9); if (c.v < 4) c.v = 0;
+  const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; let turn = 0;
+  if (l > .15) { let q = (Math.atan2(i.y, i.x) - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; const w = (2.6 + 1.9 * clamp(c.v / 200, 0, 1)) * dt; turn = clamp(q, -w, w); c.a += turn; const top = 390 * l * (Math.abs(q) > 1.3 ? .45 : 1); c.v += (top - c.v) * (1 - Math.exp(-dt * (top < c.v ? 2.6 : 1.9))); } else c.v *= Math.exp(-dt * 2.3);
+  c.turn += (clamp(turn / Math.max(dt, .001) / 3, -.5, .5) - c.turn) * Math.min(1, dt * 9); if (c.v < 4) c.v = 0;
   // după o întoarcere botul poate intra puțin într-un copac: mașina se dă singură înapoi
   for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(c.a) * 30 * k, c.y + Math.sin(c.a) * 17 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; } }
   const n = Math.ceil(c.v * dt / 9) || 0; let hit = false; for (let j = 0; j < n; j++) if (!carMove(c, Math.cos(c.a) * c.v * dt / n, Math.sin(c.a) * c.v * dt / n)) hit = true;
   if (hit) { if (c.v > 270) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 270 ? .5 : 1); } c.spin += c.v * dt / 11;
   // lovește ce are în față
-  if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 170), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : c.boost ? .95 : .86; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
+  if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 170), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : f.hp > 0 ? .84 : .93; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
   for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); if (Math.abs(p.fx) > .2) p.face = Math.sign(p.fx); }
 }
 // prietenul din rețea: mașina alunecă lin spre locul trimis de gazdă
 function carGuest(dt) {
   const c = G.car; if (!c || !c.st) return; if (c.st === 1) { c.t += dt; carRoll(c); return; } if (c.tx === undefined) return; const k = 1 - Math.exp(-dt * 13), far = Math.hypot(c.tx - c.x, c.ty - c.y) > 300; c.x += (c.tx - c.x) * (far ? 1 : k); c.y += (c.ty - c.y) * (far ? 1 : k); let q = (c.ta - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; c.a += q * k; c.turn += (clamp(q * 3, -.5, .5) - c.turn) * k; c.spin += c.v * dt / 11; for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); }
 }
-const carOut = () => { const c = G.car; return c ? [c.st, R1(c.x), R1(c.y), R1(c.a % TAU * 100), R1(c.v), c.boost ? 1 : 0, R1(c.n * 100), G.ck ? 1 : 0, c.seats.map(p => G.ps.indexOf(p))] : 0; };
+const carOut = () => { const c = G.car; return c ? [c.st, R1(c.x), R1(c.y), R1(c.a % TAU * 100), R1(c.v), 0, 0, G.ck ? 1 : 0, c.seats.map(p => G.ps.indexOf(p))] : 0; };
 function carIn(s, fresh) {
   const c = G.car; if (!c || !Array.isArray(s)) return; if (s[7] && !G.ck) { if (fresh) G.ck = 1; else takeCarKey(G.loot.find(o => o.ck) || G.me); } const st = clamp(N(s[0]) | 0, 0, 2);
-  if (st === 1 && !c.st) openHangar(); if (st === 2 && c.st < 2) { c.st = 2; c.x = N(s[1]); c.y = N(s[2]); c.a = N(s[3]) / 100; } if (st < 2) return; c.tx = clamp(N(s[1]), 0, W * T); c.ty = clamp(N(s[2]), 0, H * T); c.ta = N(s[3]) / 100; c.v = clamp(N(s[4]), 0, 700); c.boost = !!s[5]; c.n = clamp(N(s[6]) / 100, 0, 1);
+  if (st === 1 && !c.st) openHangar(); if (st === 2 && c.st < 2) { c.st = 2; c.x = N(s[1]); c.y = N(s[2]); c.a = N(s[3]) / 100; } if (st < 2) return; c.tx = clamp(N(s[1]), 0, W * T); c.ty = clamp(N(s[2]), 0, H * T); c.ta = N(s[3]) / 100; c.v = clamp(N(s[4]), 0, 700);
   c.seats = (Array.isArray(s[8]) ? s[8] : []).slice(0, 4).map(i => G.ps[i | 0]).filter(Boolean); for (const p of G.ps) p.ride = c.seats.includes(p);
 }
-// praful din urma roților și focul de nitro
+// praful din urma roților
 function carDust(dt) {
   const c = G.car, L = G.dusts ||= []; for (const p of L) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.g * dt; } G.dusts = L.filter(p => p.l > 0); if (!c || c.st < 1 || calm || c.v < 60 || (c.dust -= dt * (c.v / 200 + Math.abs(c.turn) * 2)) > 0) return; c.dust = .045;
   const wet = tile(c.x, c.y) === BRIDGE; if (wet) return; for (const k of [-1, 1]) { const x = c.x - Math.cos(c.a) * 40 + Math.sin(c.a) * 20 * k, y = c.y + 6 - Math.sin(c.a) * 20 - Math.cos(c.a) * 9 * k; if (G.dusts.length < 46) G.dusts.push({ x, y, vx: -Math.cos(c.a) * 34 + Math.random() * 30 - 15, vy: -Math.sin(c.a) * 24 - 10 * Math.random(), r: 6 + Math.random() * 5, g: 26 + c.v * .05, l: .75, m: .75 }); }
@@ -87,13 +86,13 @@ let ENG = null;
 function carSound() {
   const c = G?.car, on = !!c && mode === 'play' && !save.mute && AC && AC.state === 'running' && (c.seats.length > 0 || c.st === 1 && c.t > .9); if (!on && !ENG) return;
   if (!ENG) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(AC.destination); o.start(); o2.start(); ENG = { o, o2, f, g }; }
-  const t = AC.currentTime, v = on ? c.v : 0, h = 44 + v * .17 + (on && c.boost ? 26 : 0); ENG.o.frequency.setTargetAtTime(h, t, .08); ENG.o2.frequency.setTargetAtTime(h * .502, t, .08); ENG.f.frequency.setTargetAtTime(260 + v * 1.6 + (on && c.boost ? 900 : 0), t, .1); ENG.g.gain.setTargetAtTime(on ? .035 + v * .00005 + (c.boost ? .02 : 0) : 0, t, .07);
+  const t = AC.currentTime, v = on ? c.v : 0, h = 44 + v * .17; ENG.o.frequency.setTargetAtTime(h, t, .08); ENG.o2.frequency.setTargetAtTime(h * .502, t, .08); ENG.f.frequency.setTargetAtTime(260 + v * 1.6, t, .1); ENG.g.gain.setTargetAtTime(on ? .035 + v * .00005 : 0, t, .07);
 }
 
 /* ---------- butoanele ---------- */
 function carHud() {
-  const b = $('pc'), c = G.car, p = duo() ? G.ps.find(q => q.ride) || G.ps[0] : G.me, ride = !!p.ride, on = !!c && (ride || (duo() ? G.ps.some(seatFree) : seatFree(p))), sig = [on, ride].join(); if (b.sig !== sig) { b.sig = sig; b.hidden = !on; $('kcar').hidden = !on; $('kcarn').textContent = ride ? 'get out' : 'drive'; b.lastChild.textContent = ride ? 'Get out' : 'Drive'; document.body.classList.toggle('drive', ride); $('pa').lastChild.textContent = ride ? 'Nitro' : 'Attack'; $('katk').textContent = ride ? 'nitro' : 'attack'; }
-  $('pa').firstChild.style.height = ride ? (1 - c.n) * 100 + '%' : 0; if ($('ckeyi').hidden === !!(G.ck && c && !c.st)) $('ckeyi').hidden = !(G.ck && c && !c.st);
+  const b = $('pc'), c = G.car, p = duo() ? G.ps.find(q => q.ride) || G.ps[0] : G.me, ride = !!p.ride, on = !!c && (ride || (duo() ? G.ps.some(seatFree) : seatFree(p))), sig = [on, ride].join(); if (b.sig !== sig) { b.sig = sig; b.hidden = !on; $('kcar').hidden = !on; $('kcarn').textContent = ride ? 'get out' : 'drive'; b.lastChild.textContent = ride ? 'Get out' : 'Drive'; document.body.classList.toggle('drive', ride); }
+  if ($('ckeyi').hidden === !!(G.ck && c && !c.st)) $('ckeyi').hidden = !(G.ck && c && !c.st);
 }
 
 /* ---------- desene ---------- */
@@ -143,8 +142,8 @@ function drawHangar(c, Q, land, inUp) {
 }
 // mașina 3D; fără placă video se desenează din cutii simple
 function drawCar(c, Q, three, Z3, land, inUp, put) {
-  const k = G.car; if (!k || !k.st || k.st === 1 && k.t < .15 || !inUp(k.x, k.y - 20, 110, 90)) return; const lights = k.seats.length > 0 || k.st === 1, s = { t: G.t, spin: k.spin, turn: k.turn, v: k.v, boost: k.boost, lights, paint: CARC[G.m.b] || CARC[0], who: k.seats.map(p => p.look) }, q3 = three && D3.add(Z3, Math.atan2(Math.cos(k.a), Math.sin(k.a)), 1.95, () => D3.car(s));
-  Q.push([k.y + 14, () => { if (k.boost && land) LAND.halo(k.x - Math.cos(k.a) * 66, k.y - 14 - Math.sin(k.a) * 28, 60 + Math.random() * 14, '#ff8a2a'); if (q3) put({ x: k.x, y: k.y, hurt: 0, t: 0 }, q3); else carFlat(c, k, s); }]);
+  const k = G.car; if (!k || !k.st || k.st === 1 && k.t < .15 || !inUp(k.x, k.y - 20, 110, 90)) return; const lights = k.seats.length > 0 || k.st === 1, s = { t: G.t, spin: k.spin, turn: k.turn, v: k.v, lights, paint: CARC[G.m.b] || CARC[0], who: k.seats.map(p => p.look) }, q3 = three && D3.add(Z3, Math.atan2(Math.cos(k.a), Math.sin(k.a)), 1.95, () => D3.car(s));
+  Q.push([k.y + 14, () => { if (q3 && land) LAND.car(q3, k, lights); else if (q3) put({ x: k.x, y: k.y, hurt: 0, t: 0 }, q3); else carFlat(c, k, s); }]);
 }
 function carFlat(c, k, s) {
   const C0 = Math.cos(k.a), S0 = Math.sin(k.a), pt = (x, y, z) => [k.x + C0 * z + S0 * x, k.y + 6 + (S0 * z - C0 * x) * .5 - y * .92], B = [], dk = (h, q) => shift(h, 0, q), bx = (x, y, z, a, b, e, col) => B.push([x, y, z, a, b, e, col]);
@@ -153,7 +152,6 @@ function carFlat(c, k, s) {
   B.sort((a, b) => S0 * a[2] - C0 * a[0] + a[1] * .3 - (S0 * b[2] - C0 * b[0] + b[1] * .3)); for (const [x, y, z, a, b, e, col] of B) { const f = (P, q) => { c.fillStyle = dk(col, q); c.beginPath(); P.forEach((p, i) => i ? c.lineTo(...pt(...p)) : c.moveTo(...pt(...p))); c.closePath(); c.fill(); };
     for (const q of [-1, 1]) { if (S0 * q > 0) f([[x - a, y - b, z + e * q], [x + a, y - b, z + e * q], [x + a, y + b, z + e * q], [x - a, y + b, z + e * q]], .78); if (-C0 * q > 0) f([[x + a * q, y - b, z - e], [x + a * q, y - b, z + e], [x + a * q, y + b, z + e], [x + a * q, y + b, z - e]], .92 + q * S0 * .1); } f([[x - a, y + b, z - e], [x + a, y + b, z - e], [x + a, y + b, z + e], [x - a, y + b, z + e]], 1.25); }
   { const P = pt(-15, 28, -48), Q = pt(-15, 82, -50); line(c, [P, Q], '#4a4644', 2); const w = Math.sin(s.t * 9) * 3; poly(c, [Q, [Q[0] - C0 * 32 - 5, Q[1] + w - S0 * 12], [Q[0] - C0 * 30 - 5, Q[1] + 17 + w - S0 * 12], [Q[0], Q[1] + 17]], '#b81c1c'); }
-  if (s.boost) for (const x of [-12, -4, 4, 12]) { const P = pt(x, 17, -54), L = 26 + Math.random() * 14, E0 = pt(x, 18, -54 - L); line(c, [P, E0], '#ff8a1e', 7); line(c, [P, [(P[0] + E0[0]) / 2, (P[1] + E0[1]) / 2]], '#fff0b0', 4); }
 }
 // farurile, ca o lanternă mai mare
 const lamps = () => { const k = G.car, L = G.ps.filter(p => !p.ride); if (k && k.st && (k.seats.length || k.st === 1)) L.push({ x: k.x, y: k.y, yw: Math.atan2(Math.cos(k.a), Math.sin(k.a)), lamp: true, down: false, car: 1 }); return L; };
