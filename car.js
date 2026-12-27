@@ -53,14 +53,14 @@ function carStep(dt) {
   if (c.st === 1) { c.t += dt; if (carRoll(c)) { c.st = 2; c.v = 0; } return; }
   for (const p of [...c.seats]) if (!G.ps.includes(p)) c.seats.splice(c.seats.indexOf(p), 1); else if (p.down) rideOut(p);
   const d = c.seats[0], i = d?.ci || { x: 0, y: 0 }, l = d ? Math.min(1, Math.hypot(i.x, i.y)) : 0; let turn = 0;
-  if (l > .15) { let q = (Math.atan2(i.y, i.x) - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; const w = (2.6 + 1.9 * clamp(c.v / 200, 0, 1)) * dt; turn = clamp(q, -w, w); c.a += turn; const top = 390 * l * (Math.abs(q) > 1.3 ? .45 : 1); c.v += (top - c.v) * (1 - Math.exp(-dt * (top < c.v ? 2.6 : 1.9))); } else c.v *= Math.exp(-dt * 2.3);
+  if (l > .15) { let q = (Math.atan2(i.y, i.x) - c.a) % TAU; if (q > Math.PI) q -= TAU; if (q < -Math.PI) q += TAU; const w = (2.6 + 1.9 * clamp(c.v / 200, 0, 1)) * dt; turn = clamp(q, -w, w); c.a += turn; const top = 250 * l * (Math.abs(q) > 1.3 ? .45 : 1); c.v += (top - c.v) * (1 - Math.exp(-dt * (top < c.v ? 2.6 : 1.9))); } else c.v *= Math.exp(-dt * 2.3);
   c.turn += (clamp(turn / Math.max(dt, .001) / 3, -.5, .5) - c.turn) * Math.min(1, dt * 9); if (c.v < 4) c.v = 0;
   // după o întoarcere botul poate intra puțin într-un copac: mașina se dă singură înapoi
   for (const k of [1, -1]) { const e = { r: 13, wheels: 1 }; if (hitWall(e, c.x + Math.cos(c.a) * 30 * k, c.y + Math.sin(c.a) * 17 * k)) { const x = -Math.cos(c.a) * k * 90 * dt, y = -Math.sin(c.a) * k * 90 * dt; if (!hitWall(c, c.x + x, c.y)) c.x += x; if (!hitWall(c, c.x, c.y + y)) c.y += y; } }
   const n = Math.ceil(c.v * dt / 9) || 0; let hit = false; for (let j = 0; j < n; j++) if (!carMove(c, Math.cos(c.a) * c.v * dt / n, Math.sin(c.a) * c.v * dt / n)) hit = true;
-  if (hit) { if (c.v > 270) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 270 ? .5 : 1); } c.spin += c.v * dt / 11;
+  if (hit) { if (c.v > 185) { SFX.boom(); G.shake = calm ? 0 : 6; bits(c.x + Math.cos(c.a) * 44, c.y + Math.sin(c.a) * 22, '#ffcf6a', 10, 170); } c.v *= Math.exp(-dt * 9) * (c.v > 185 ? .5 : 1); } c.spin += c.v * dt / 11;
   // lovește ce are în față
-  if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 170), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : f.hp > 0 ? .84 : .93; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
+  if (d && c.v > 70) as(d, () => { for (const f of [...all()]) { if (f.ram > G.t || ![0, 30, -30].some(k => Math.hypot(f.x - c.x - Math.cos(c.a) * k, (f.y - c.y - Math.sin(c.a) * k * .7) * 1.15) < f.r + 23)) continue; f.ram = G.t + (f.boss ? .9 : .4); const v = c.v; hurt(f, power() * (f.boss ? 1.6 : 1.2) * (.6 + v / 110), c.x - Math.cos(c.a) * 40, c.y - Math.sin(c.a) * 40, 260 + v * .9); c.v *= f.boss ? .3 : f.hp > 0 ? .84 : .93; if (!calm) G.shake = Math.max(G.shake, f.boss ? 7 : 3.5); tone(120, .16, 'square', .09, 48); if (mode !== 'play') return; } });
   for (const p of c.seats) { p.x = c.x; p.y = c.y; p.mv = false; p.fx = Math.cos(c.a); p.fy = Math.sin(c.a); if (Math.abs(p.fx) > .2) p.face = Math.sign(p.fx); }
 }
 // prietenul din rețea: mașina alunecă lin spre locul trimis de gazdă
@@ -90,8 +90,26 @@ function carSound() {
 }
 
 /* ---------- butoanele ---------- */
+// butonul mașinii: ramă de crom cu nituri și sticlă închisă; volan la urcare, ușă deschisă la coborâre
+function carButton(v, out) {
+  const c = v.getContext('2d'), lg = (a, b, K) => { const g = c.createLinearGradient(0, a, 0, b); K.forEach((k, i) => g.addColorStop(i / (K.length - 1), k)); return g; }, disc = (r, f, y = 50) => { c.fillStyle = f; c.beginPath(); c.arc(50, y, r, 0, TAU); c.fill(); }; c.setTransform(2.4, 0, 0, 2.4, 0, 0); c.clearRect(0, 0, 100, 100); c.lineCap = c.lineJoin = 'round';
+  c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 9; c.shadowOffsetY = 5; disc(45, '#15110f', 49); c.restore();
+  disc(45.5, lg(4, 95, ['#fbfdff', '#a9b2ba', '#59616a', '#d3dade', '#6d757d', '#2c3137']), 49); disc(40.5, lg(9, 90, ['#23272c', '#8b949b', '#eef2f4']), 49); disc(38.6, '#0b0908', 49);
+  const g = c.createRadialGradient(50, 34, 4, 50, 49, 38); (out ? ['#e2503a', '#a3241a', '#4b0b0a'] : ['#5b8f3c', '#33622a', '#122b14']).forEach((k, i) => g.addColorStop(i / 2, k)); disc(37.4, g, 49);
+  for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16, x = 50 + Math.cos(a) * 43, y = 49 + Math.sin(a) * 43; c.fillStyle = '#23272b'; c.beginPath(); c.arc(x, y + .4, 1.5, 0, TAU); c.fill(); c.fillStyle = '#f2f5f7'; c.beginPath(); c.arc(x - .3, y - .3, .8, 0, TAU); c.fill(); }
+  c.save(); c.shadowColor = 'rgba(0,0,0,.65)'; c.shadowBlur = 5; c.shadowOffsetY = 4; const st = (w, k, P) => { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); P.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); };
+  if (!out) { // volan: cerc îmbrăcat în piele, trei spițe de metal, claxon
+    const m = lg(18, 58, ['#fff', '#aeb6bc', '#e6eaed']); st(5, m, [[33, 37], [67, 37]]); st(5, m, [[50, 38], [50, 55]]); c.lineWidth = 5.6; c.strokeStyle = '#1b1512'; c.beginPath(); c.arc(50, 38, 18, 0, TAU); c.stroke(); c.shadowColor = 'transparent'; c.lineWidth = 3.6; c.strokeStyle = lg(18, 58, ['#c98a4c', '#7c4a24', '#5a3216']); c.stroke(); c.lineWidth = .9; c.strokeStyle = 'rgba(255,236,205,.75)'; c.beginPath(); c.arc(50, 38, 19, -2.6, -.6); c.stroke();
+    disc(6.6, '#1b1512', 38); disc(5.4, lg(32, 44, ['#ffe08a', '#c8862a']), 38);
+  } else { // ușă deschisă și săgeata spre afară
+    st(3.4, '#fff3df', [[46, 18], [33, 18], [33, 57], [46, 57]]); c.fillStyle = '#fff3df'; c.beginPath(); c.moveTo(33, 18); c.lineTo(43, 22.5); c.lineTo(43, 61); c.lineTo(33, 57); c.closePath(); c.fill(); c.shadowColor = 'transparent'; c.fillStyle = '#7d1a12'; c.beginPath(); c.arc(40.4, 41, 1.4, 0, TAU); c.fill();
+    c.shadowColor = 'rgba(0,0,0,.65)'; st(6, '#ffd45a', [[50, 38], [66, 38]]); c.fillStyle = '#ffd45a'; c.beginPath(); c.moveTo(63, 27.5); c.lineTo(76, 38); c.lineTo(63, 48.5); c.closePath(); c.fill();
+  } c.restore();
+  // luciul sticlei
+  c.save(); c.beginPath(); c.arc(50, 49, 37.4, 0, TAU); c.clip(); const s = c.createLinearGradient(0, 11, 0, 45); s.addColorStop(0, 'rgba(255,255,255,.34)'); s.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = s; c.beginPath(); c.ellipse(50, 22, 33, 17, 0, 0, TAU); c.fill(); c.restore();
+}
 function carHud() {
-  const b = $('pc'), c = G.car, p = duo() ? G.ps.find(q => q.ride) || G.ps[0] : G.me, ride = !!p.ride, on = !!c && (ride || (duo() ? G.ps.some(seatFree) : seatFree(p))), sig = [on, ride].join(); if (b.sig !== sig) { b.sig = sig; b.hidden = !on; $('kcar').hidden = !on; $('kcarn').textContent = ride ? 'get out' : 'drive'; b.lastChild.textContent = ride ? 'Get out' : 'Drive'; document.body.classList.toggle('drive', ride); }
+  const b = $('pc'), c = G.car, p = duo() ? G.ps.find(q => q.ride) || G.ps[0] : G.me, ride = !!p.ride, on = !!c && (ride || (duo() ? G.ps.some(seatFree) : seatFree(p))), sig = [on, ride].join(); if (b.sig !== sig) { b.sig = sig; b.hidden = !on; $('kcar').hidden = !on; $('kcarn').textContent = ride ? 'get out' : 'drive'; b.lastChild.textContent = ride ? 'Get out' : 'Drive'; if (on) carButton(b.firstChild, ride); document.body.classList.toggle('drive', ride); }
   if ($('ckeyi').hidden === !!(G.ck && c && !c.st)) $('ckeyi').hidden = !(G.ck && c && !c.st);
 }
 
