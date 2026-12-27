@@ -65,7 +65,7 @@ const FOES = {
   bogger: { m3: 'toad', c3: ['#74803e', '#4e5828', '#b4ac74'], name: 'Bogger', art: 'frog', hp: 92, spd: 112, dmg: 16, r: 15, col: ['#7a9a3a', '#56752a', '#dbe08a'] },
   mire: { m3: 'spirit', c3: ['#86d0dc', '#f4ff8a'], name: 'Mire wisp', art: 'ghost', hp: 84, spd: 76, dmg: 14, r: 14, fly: 1, range: 250, shot: '#9fe8c0', col: ['#a8dcc0', '#3f7f78', '#f4ff8a'] },
   gloomwing: { m3: 'bird', c3: ['#4c3454', '#2c1e34'], name: 'Gloomwing', art: 'bat', hp: 72, spd: 142, dmg: 15, r: 13, fly: 1, col: ['#6a4a72', '#46304e', '#ffcf4a'] },
-  digger: { m3: 'stone', c3: ['#8c8a86', '#5e5c5a', 0, '#8adfe8'], z3: 1.04, name: 'Stone digger', art: 'human', hp: 140, spd: 86, dmg: 20, r: 15, look: { skin: '#a9a3b0', shirt: '#7d7688', scales: '#9890a6', pants: '#57505f', boot: '#3a3442', eyes: '#5ff0e0', belt: '#e0a93a', hair: '#e8e2ea', beard: 'long', weapon: 'mace' } },
+  digger: { m3: 'stone', c3: ['#6a6872', '#4e4c58', 0, '#58d8ff'], z3: 1.04, name: 'Stone digger', art: 'human', hp: 140, spd: 86, dmg: 20, r: 15, look: { skin: '#a9a3b0', shirt: '#7d7688', scales: '#9890a6', pants: '#57505f', boot: '#3a3442', eyes: '#5ff0e0', belt: '#e0a93a', hair: '#e8e2ea', beard: 'long', weapon: 'mace' } },
 };
 const BOSSES = {
   mossmaw: { name: 'Old Mossmaw', hp: 950, spd: 62, dmg: 14, r: 30, shot: '#b8e05a', moves: ['ring', 'summon', 'slam'], add: 'wolf' },
