@@ -189,3 +189,9 @@ const WORLDS = ['First Lands', 'Far Shores', 'Strange Seasons', 'Twilight Roads'
   const B = BOSSES[m.boss], turn = i % B.moves.length; BOSSES['boss' + i] = { ...B, name: bossName, art: B.art || m.boss, hue: h, lum: Math.max(.85, Math.min(1.1, l)), sat: Math.min(1.1, sat + .25), hp: 3700 * (1 + j * .042), dmg: 23 * (1 + j * .018), spd: Math.max(66, B.spd), add: key(B.add), moves: [...B.moves.slice(turn), ...B.moves.slice(0, turn), ...(j > 11 ? [['spiral', 'dive', 'charge'][i % 3]] : [])] };
   m.foes = m.foes.map(key); m.boss = 'boss' + i; MAPS.push(m);
 });
+// prădătorii apei (la sfârșit, ca numerele celorlalți dușmani să rămână la fel în rețea)
+Object.assign(FOES, {
+  shark: { m3: 'shark', c3: ['#4c5d6c', '#c4ccd0'], name: 'Shark', art: 'fin', aqua: 1, hp: 120, spd: 150, dmg: 20, r: 18, col: ['#5f6f7c', '#c9d0d2'] },
+  gator: { m3: 'gator', c3: ['#4d5a34', '#a8a078'], name: 'Alligator', art: 'fin', aqua: 1, hp: 140, spd: 138, dmg: 22, r: 18, col: ['#4d5a34', '#a8a078'] },
+});
+FOE_ART.fin = (c, k, s) => { c.save(); c.scale(1.5, 1); ell(c, 0, -5, 22, 7, k[0]); poly(c, [[-6, -10], [2, -26], [8, -10]], k[0]); ell(c, 14, -7, 2, 2, '#ffcf4a'); if (s.wind) poly(c, [[12, -4], [24, -8], [22, 1]], '#fff3df'); c.restore(); };

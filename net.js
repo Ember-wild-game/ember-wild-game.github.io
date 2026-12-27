@@ -91,7 +91,7 @@ const FXK = ['arc', 'spin', 'zap', 'ring', 'pool', 'ice', 'bolt', 'quake', 'slee
 function guestUpdate(dt) {
   const p = G.me, i = localInput(0), lerp = (o, k = 14) => { if (o.tx === undefined) return; const d = Math.hypot(o.tx - o.x, o.ty - o.y), q = d > 260 ? 1 : 1 - Math.exp(-dt * k); o.x += (o.tx - o.x) * q; o.y += (o.ty - o.y) * q; };
   G.t += dt; if ((sayT -= dt) < 0) $('say').style.opacity = 0; G.shake = Math.max(0, G.shake - dt * 24); for (const k of ['dash', 'dcd', 'hurt']) p[k] = Math.max(0, p[k] - dt);
-  carGuest(dt); carDust(dt); if (p.ride) p.mv = false; else if (!p.down) { walkPlayer(p, dt, i); const e = Math.hypot(p.tx - p.x, p.ty - p.y); if (e > 190) { p.x = p.tx; p.y = p.ty; } else { const q = 1 - Math.exp(-dt * (p.mv ? e > 70 ? 3 : .6 : 7)); p.x += (p.tx - p.x) * q; p.y += (p.ty - p.y) * q; } } else { p.mv = false; lerp(p); }
+  carGuest(dt); carDust(dt); seaTick(dt); if (p.ride) p.mv = false; else if (!p.down) { walkPlayer(p, dt, i); const e = Math.hypot(p.tx - p.x, p.ty - p.y); if (e > 190) { p.x = p.tx; p.y = p.ty; } else { const q = 1 - Math.exp(-dt * (p.mv ? e > 70 ? 3 : .6 : 7)); p.x += (p.tx - p.x) * q; p.y += (p.ty - p.y) * q; } } else { p.mv = false; lerp(p); }
   for (const o of G.ps) if (o.item >= 0) o.ht += dt;
   for (const o of G.ps) if (o !== p) { if (!o.ride) lerp(o); o.hurt = Math.max(0, o.hurt - dt); }
   for (const f of G.boss ? [...G.foes, G.boss] : G.foes) { lerp(f); f.t += dt; f.hurt -= dt; f.atk = Math.max(0, f.atk - dt * 4); } for (const o of G.pals) { lerp(o); o.t += dt; } for (const o of G.loot) { o.t += dt; lerp(o); }
