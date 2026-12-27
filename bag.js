@@ -11,28 +11,36 @@ const bagIn = v => { const a = Array.isArray(v) ? v : [...String(v ?? '')]; retu
 function bagFor(hero) { const id = HEROES[hero].id, B = save.bags = save.bags && typeof save.bags === 'object' ? save.bags : {}, b = B[id] = bagIn(B[id] || KIT); b[0] = Math.max(1, b[0]); return b; }
 const local = p => !p.peer || p.peer === NET.me;
 function bagOf(o) { if (local(o)) return bagFor(o.hero); const b = bagIn(NET.peers.find(q => q.peer === o.peer)?.presence.b); b[0] = Math.max(1, b[0]); return b; }
-const keepBag = p => { if (local(p)) { save.bags[p.h.id] = p.bag; store(); } };
+// ce e în mână și încă nefolosit se salvează tot în rucsac, ca să nu se piardă dacă jocul se închide
+const keepBag = p => { if (local(p)) { const b = [...p.bag]; if (p.item >= 0 && !p.used) b[p.item] = Math.min(BAGMAX, b[p.item] + 1); save.bags[p.h.id] = b; store(); } };
 function randomItem() { let n = Math.random() * ITEMS.reduce((s, t) => s + t.w, 0); return Math.max(0, ITEMS.findIndex(t => (n -= t.w) < 0)); }
 const dropItem = (x, y) => ({ k: 'item', it: randomItem(), x, y, vx: Math.random() * 120 - 60, vy: 90, t: 0 });
 
 /* ---------- folosirea ---------- */
 // de ce nu se poate folosi acum un obiect ('' = se poate)
 function blocked(p, i) {
-  if (!p.bag[i]) return 'Empty'; if (i === 3) return 'Automatic'; if ((i < 3 || i === MEDKIT) && p.hp >= p.max) return 'Full health';
-  if (i === 2 && p.regen > 0 || i === 5 && p.sharp > 0 || i === 6 && p.iron > 0) return 'Active';
-  if ((i === 4 || i === 7) && !as(p, () => near(400))) return 'No enemy near'; return '';
+  if (p.item === i && !p.used) return 'In hand'; if (!p.bag[i]) return 'Empty'; if (i === 3) return 'Automatic'; if ((i < 3 || i === MEDKIT) && p.hp >= p.max) return 'Full health';
+  if (i === 2 && p.regen > 0 || i === 5 && p.sharp > 0 || i === 6 && p.iron > 0) return 'Active'; return '';
 }
 function useItem(p, i) {
-  if (i === 20) return toggleLamp(p); if (!ITEMS[i] || p.down || blocked(p, i)) return; p.bag[i]--; keepBag(p);
+  if (i === 20) return toggleLamp(p); if (!ITEMS[i] || p.down || blocked(p, i)) return; putBack(p); p.bag[i]--; p.item = i; p.ht = 0; p.used = false; keepBag(p); SFX.zip(); }
+const DRINK = [1, 2, 6], HOLD1 = 1, HOLD2 = 2; // secunde: când se folosește, când dispare din mână
+function putBack(p) { if (p.item >= 0 && !p.used) p.bag[p.item] = Math.min(BAGMAX, p.bag[p.item] + 1); p.item = -1; p.ht = 0; p.used = false; }
+// obiectul stă în mână, apoi e folosit; bomba și pergamentul așteaptă până e un dușman aproape
+function holdStep(p, dt) {
+  if (p.item < 0) return; p.ht += dt; const i = p.item, war = i === 4 || i === 7; if (p.used) { if (p.ht >= HOLD2) { p.item = -1; p.used = false; } return; }
+  if (p.ht < HOLD1 || war && !as(p, () => near(400))) return; p.used = true; keepBag(p); applyItem(p, i); if (war) { p.item = -1; p.used = false; } else p.ht = HOLD1;
+}
+function applyItem(p, i) {
   as(p, () => {
     if (i < 2 || i === MEDKIT) { const v = Math.min(p.max - p.hp, Math.round(p.max * [.25, .6][i] || p.max)); p.hp += v; num(p.x, p.y, '+' + Math.ceil(v), '#9be36a'); bits(p.x, p.y, '#9be36a', 14); SFX.heal(); }
     if (i === 2) { p.regen = 10; SFX.heal(); } if (i === 5) { p.sharp = 15; SFX.power(); } if (i === 6) { p.iron = 15; SFX.power(); }
-    if (i === 4) { const f = near(400); addFx({ k: 'meteor', x: f.x, y: f.y, l: .5, m: .5, mul: 3 }); SFX.shoot(); }
+    if (i === 4) { const f = near(400); addFx({ k: 'meteor', toss: 1, px: p.x, py: p.y - 24, x: f.x, y: f.y, l: .5, m: .5, mul: 3 }); SFX.shoot(); }
     if (i === 7) { SFX.power(); SPECIAL.bolts(p); }
   });
 }
 // pana de phoenix: true dacă l-a salvat pe jucător
-function feather(p) { if (!p.bag[3]) return false; p.bag[3]--; p.hp = Math.round(p.max * .5); p.inv = 2.5; keepBag(p); bits(p.x, p.y, '#ff9a3c', 40, 240); num(p.x, p.y, '+' + p.hp, '#ffcf4a'); SFX.apple(); say('The phoenix feather saved you', 2.5); return true; }
+function feather(p) { if (!p.bag[3]) return false; putBack(p); p.bag[3]--; p.item = 3; p.ht = HOLD1; p.used = true; p.hp = Math.round(p.max * .5); p.inv = 2.5; keepBag(p); bits(p.x, p.y, '#ff9a3c', 40, 240); num(p.x, p.y, '+' + p.hp, '#ffcf4a'); SFX.apple(); say('The phoenix feather saved you', 2.5); return true; }
 function takeItem(p, it) { if (p.bag[it] >= BAGMAX) return false; p.bag[it]++; keepBag(p); SFX.coin(); if (local(p)) say(`${ITEMS[it].name} added to the backpack`, 1.8); return true; }
 
 /* ---------- desene ---------- */
@@ -135,7 +143,10 @@ function drawVial(cv, v) {
 // lanterna de alamă prinsă în curea; aprinsă, luminează spre scris
 function drawLamp(cv, on) {
   const [c, w, h] = fit(cv); c.clearRect(0, 0, w, h); if (!picsOk) return paint(c, rr(0, 0, w, h, 6), '#4a2a18'); const k = h / 76; c.imageSmoothingQuality = 'high'; nine(c, PIC.torch, w, h, [152, 14, 14, 14], k);
-  if (on) { const x = 142 * k, y = 36 * k; c.save(); c.globalCompositeOperation = 'lighter'; c.beginPath(); c.roundRect(3 * k, 3 * k, w - 6 * k, h - 6 * k, 8 * k); c.clip(); let g = c.createRadialGradient(x, y, 1, x, y, 34 * k); g.addColorStop(0, 'rgba(255,232,160,.95)'); g.addColorStop(.35, 'rgba(255,190,90,.4)'); g.addColorStop(1, 'rgba(255,150,40,0)'); paint(c, oval(x, y, 34 * k, 34 * k), g); g = lin(c, x, 0, w, 0, ['rgba(255,205,110,.3)', 'rgba(255,180,80,0)']); paint(c, shape([[x, y - 18 * k], [w, y - 40 * k], [w, y + 40 * k], [x, y + 18 * k]]), g); c.restore(); }
+  if (on) { // lanterna e în mâna eroului: rămâne doar cureaua goală, cu două cleme
+    const m = PIC.torch, x0 = 150, W = 160 * k; c.clearRect(0, 0, W, h); c.drawImage(m, x0, 0, 24, m.height, 14 * k, 0, W, h); c.save(); c.translate(28 * k, 0); c.scale(-1, 1); c.drawImage(m, m.width - 14, 0, 14, m.height, 14 * k, 0, 14 * k, h); c.restore();
+    for (const x of [44, 112]) { drop(c, 3, 1, .6); paint(c, rr(x * k, 12 * k, 13 * k, h - 24 * k, 4 * k), lin(c, x * k, 0, (x + 13) * k, 0, ['#3a2010', '#7a4a28', '#2e180a'])); flat(c); paint(c, oval((x + 6.5) * k, h / 2, 3 * k, 3 * k), '#c8963a'); } return; }
+  if (0) { const x = 142 * k, y = 36 * k; c.save(); c.globalCompositeOperation = 'lighter'; c.beginPath(); c.roundRect(3 * k, 3 * k, w - 6 * k, h - 6 * k, 8 * k); c.clip(); let g = c.createRadialGradient(x, y, 1, x, y, 34 * k); g.addColorStop(0, 'rgba(255,232,160,.95)'); g.addColorStop(.35, 'rgba(255,190,90,.4)'); g.addColorStop(1, 'rgba(255,150,40,0)'); paint(c, oval(x, y, 34 * k, 34 * k), g); g = lin(c, x, 0, w, 0, ['rgba(255,205,110,.3)', 'rgba(255,180,80,0)']); paint(c, shape([[x, y - 18 * k], [w, y - 40 * k], [w, y + 40 * k], [x, y + 18 * k]]), g); c.restore(); }
 }
 // săgeți, sabie și scuturi prinse sub o curea (doar decor)
 function drawMess(cv) { const [c, w, h] = fit(cv); c.clearRect(0, 0, w, h); if (!h || !picsOk) return; const m = PIC.mess, s = Math.min(w / m.width, h / m.height), W = m.width * s, H = m.height * s; c.imageSmoothingQuality = 'high'; drop(c, 4, 2, .6); c.drawImage(m, (w - W) / 2, h - H, W, H); }
@@ -151,7 +162,7 @@ ITEMS.forEach((t, i) => {
   b.onclick = () => tapItem(i);
 });
 loadPics();
-$('torch').onclick = () => { const p = bagger(); if (!BAG.up || early()) return; if (guest()) lampKey(); else toggleLamp(p); drawBag(); };
+$('torch').onclick = () => { const p = bagger(); if (!BAG.up || early()) return; const on = !p.lamp; if (guest()) lampKey(); else toggleLamp(p); drawBag(); if (on) closeBag(); };
 $('bagx').onclick = () => { if (!early()) closeBag(); }; $('bbag').onclick = () => { wake(); openBag(0); }; $('bag').addEventListener('pointerdown', e => { if (e.target === $('bag')) closeBag(); });
 }
 const early = () => performance.now() - BAG.at < 450; // atingerea care a deschis cartea nu apasă și ce apare sub deget
@@ -173,13 +184,13 @@ function flyTo() { const a = $('book').parentNode.getBoundingClientRect(), b = $
 function tapItem(i) {
   const p = bagger(); if (!BAG.up || early() || !$('bag').classList.contains('open') || blocked(p, i)) return;
   const go = () => { if (guest()) { NET.nu = [NET.nu[0] + 1, i]; NET.acc = 9; } else useItem(p, i); };
-  if (i < 4 || i === MEDKIT) { go(); drawBag(); } else closeBag(go); // obiectele de luptă închid cartea, ca să vezi ce fac
+  go(); drawBag(); closeBag(); // obiectul iese din buzunar, cartea se închide și îl vezi în mâna eroului
 }
 function drawBag() {
-  const p = bagger(); if (p.down) return shutBag(); const why = ITEMS.map((_, i) => blocked(p, i)), atk = Math.round(as(p, power)), sig = [BAG.i, Math.ceil(p.hp), p.max, atk, p.bag, why, vw, vh, p.lamp].join(); if (sig === BAG.sig) return; BAG.sig = sig;
+  const p = bagger(); if (p.down) return shutBag(); const why = ITEMS.map((_, i) => blocked(p, i)), atk = Math.round(as(p, power)), sig = [BAG.i, Math.ceil(p.hp), p.max, atk, p.bag, why, vw, vh, p.lamp, p.item].join(); if (sig === BAG.sig) return; BAG.sig = sig;
   drawVial($('vial').firstChild, p.hp / p.max); $('baghpt').textContent = `${Math.ceil(p.hp)} / ${p.max}`; $('bagatk').textContent = `${p.h.name}: attack ${atk}`;
   ITEMS.forEach((_, i) => { const b = $('it' + i); b.setAttribute('aria-disabled', !!why[i]); b.classList.toggle('none', !p.bag[i]); b.querySelector('em').textContent = why[i] || 'Use'; b.querySelector('strong').textContent = '×' + p.bag[i];  });
-  { const b = $('torch'), k = [p.lamp, vw, vh].join(); b.setAttribute('aria-pressed', !!p.lamp); b.querySelector('em').textContent = p.lamp ? 'On' : 'Off'; requestAnimationFrame(() => { if (b.sig !== k) { b.sig = k; drawLamp(b.firstChild, p.lamp); } }); }
+  { const b = $('torch'), k = [p.lamp, vw, vh].join(); b.setAttribute('aria-pressed', !!p.lamp); b.querySelector('em').textContent = p.lamp ? 'In hand' : 'Take out'; requestAnimationFrame(() => { if (b.sig !== k) { b.sig = k; drawLamp(b.firstChild, p.lamp); } }); }
   const L = $('bagtabs'); L.hidden = !duo(); if (duo()) L.replaceChildren(...G.ps.map((q, i) => { const b = document.createElement('button'); b.className = 'tag'; b.style.setProperty('--c', TINT[i]); b.textContent = `Player ${i + 1}: ${q.h.name}`; b.disabled = q.down; b.setAttribute('aria-pressed', i === BAG.i); b.onclick = () => { BAG.i = i; drawCover($('bagcover'), lookOf(q.hero, q.skin)); drawBag(); SFX.zip(); }; return b; }));
   const size = [vw, vh, duo()].join(); if (BAG.size !== size) { BAG.size = size; for (const s of [0, 1]) drawInside($('gut' + s), s); drawMess($('mess1')); $('torch').sig = ''; }
   ITEMS.forEach((_, i) => { const cv = $('it' + i).firstChild, s = [p.bag[i], vw, vh, duo()].join(); if (cv.sig !== s) { cv.sig = s; drawPocket(cv, i, p.bag[i]); } });
