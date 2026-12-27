@@ -85,7 +85,7 @@ function makePlayer(o, x, y) { const h = HEROES[o.hero], max = h.hp + save.up.hp
 // pregătește din timp harta aleasă, pe bucăți; după aceea Play pornește aproape imediat
 function prep(mi) {
   const m = MAPS[mi], g = { mi, m, t: 0, ps: [] }, inG = f => () => { const o = G; G = g; try { f(); } finally { G = o; } }, warm = f => () => D3.on() && D3.warm([f]);
-  return [inG(() => { g.M = makeMap(m); }), inG(() => tinted(m, () => { g.ground = paintGround(mi, g.M); })), inG(() => { g.props = m.kind === 'fort' ? null : props(mi); g.walls = g.props ? null : wallArt(m); }), inG(() => castShadows()), inG(() => plant()), inG(() => LAND.load()),
+  return [inG(() => { g.M = makeMap(m); }), inG(() => tinted(m, () => { g.ground = paintGround(mi, g.M); })), inG(() => { g.props = m.kind === 'fort' ? null : props(mi); g.walls = g.props ? null : wallArt(m); }), inG(() => { if (g.M.up) [0, 1].forEach(treeArt); }), ...[['leg', 0], ['leg', 1], ['leg', 2], ['log', 0], ['log', 1], ['log2', 0], ['young', 0], ['young', 1], ['bush', 0], ['bush', 1], ['stump', 0], ['rocks', 0]].map(q => inG(() => { if (g.M.up) wildArt(...q); })), inG(() => castShadows()), inG(() => plant()), inG(() => LAND.load()),
     ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).map(k => warm(() => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: 0 })))), warm(() => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: 0 })))];
 }
 function begin(mi, hero, got = [], who = party(), pow = 0) {
@@ -96,7 +96,7 @@ function begin(mi, hero, got = [], who = party(), pow = 0) {
   G.me = G.p = G.ps.find(p => p.peer && p.peer === NET.me) || G.ps[0]; G.h = G.me.h; G.hero = G.me.hero;
   tinted(m, () => { G.ground = paintGround(mi, M); }); G.props = m.kind === 'fort' ? null : props(mi); G.walls = G.props ? null : wallArt(m); castShadows(); plant(); LAND.load();
   D3.warm([...G.ps.map(p => () => D3.man({ ...p.look, lamp: true }, { t: 1, atk: 0 })), ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).flatMap(k => [0, 1].map(w => () => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: w })))), ...[0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: w })))]);
-  const r = rng(m.seed + 99), free = []; M.reach.forEach((d, i) => { if (d > 11 && M.g[i] !== BRIDGE) free.push({ x: i % W * T + 24, y: (i / W | 0) * T + 24 }); });
+  const r = rng(m.seed + 99), free = []; M.reach.forEach((d, i) => { if (d > 11 && M.g[i] !== BRIDGE && M.g[i] !== STEP) free.push({ x: i % W * T + 24, y: (i / W | 0) * T + 24 }); });
   const at = () => free[r() * free.length | 0];
   M.spots.forEach((s, i) => { if (got.includes(i)) { G.got.push(i); return; } G.loot.push({ k: 'apple', i, ...s, t: 0 }); for (let j = 0; j < 4; j++) { const a = j * TAU / 4 + .7; foe(m.foes[j % 3], s.x + Math.cos(a) * 85, s.y + Math.sin(a) * 85); } });
   for (let i = 0; i < m.n * 1.6; i++) { const q = at(); foe(m.foes[r() * 3 | 0], q.x, q.y); }
@@ -106,13 +106,13 @@ function begin(mi, hero, got = [], who = party(), pow = 0) {
   const c = G.miniBase = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   M.g.forEach((t, i) => { x.fillStyle = miniCol(t); x.fillRect(i % W, i / W | 0, 1, 1); });
   mode = 'play'; $('menu').hidden = true; $('game').hidden = false; $('veil').hidden = true; $('bb').hidden = true; $('sname').textContent = G.h.special.toLowerCase(); document.body.classList.toggle('duo', duo()); if (duo()) $('sname2').textContent = G.ps[1].h.special.toLowerCase(); $('mates').replaceChildren(); $('bname').textContent = '';
-  tag(G.loot); resize(); cam.x = G.p.x; cam.y = G.p.y; if (G.got.length === 3) openGate(); else say(`${m.name}. Find ${3 - G.got.length} golden apple${G.got.length === 2 ? '' : 's'}${M.up && !G.upOpen ? '. Find the key: a boss power is upstairs' : ''}`, 5); hud();
+  tag(G.loot); resize(); cam.x = G.p.x; cam.y = G.p.y; if (G.got.length === 3) openGate(); else say(`${m.name}. Find ${3 - G.got.length} golden apple${G.got.length === 2 ? '' : 's'}${M.up && !G.upOpen ? '. Find the key: a boss power is up in the trees' : ''}`, 5); hud();
 }
 const tag = L => { for (const o of L) o.id ??= ++G.uid; };
 function addFx(o) { o.own = G.p; o.id = ++G.uid; o.t0 = G.t; G.fx.push(o); }
 function foe(k, x, y, wake = false) { const d = FOES[k], [, a, b] = G.D; const f = { ...d, k, x, y, hx: x, hy: y, id: ++G.uid, max: d.hp * a * G.tough, hp: d.hp * a * G.tough, dmg: d.dmg * b, t: Math.random() * 9, wind: 0, atk: 0, cool: Math.random(), hurt: 0, face: 1, mv: false, on: wake, kx: 0, ky: 0 }; G.foes.push(f); return f; }
 function say(t, d = 3) { $('say').textContent = t; $('say').style.opacity = 1; sayT = d; }
-function openGate() { G.gateOpen = true; const g = G.M.g; g.forEach((t, i) => { if (t === GATE) { g[i] = PATH; bits(i % W * T + 24, (i / W | 0) * T + 24, '#e2b45c', 8); miniDot(i); } }); G.big = null; SFX.gate(); G.shake = 8; say(powChest() ? 'The gate is open. Take the power upstairs, then fight the boss' : `The gate is open. ${BOSSES[G.m.boss].name} is waiting`, 4); }
+function openGate() { G.gateOpen = true; const g = G.M.g; g.forEach((t, i) => { if (t === GATE) { g[i] = PATH; bits(i % W * T + 24, (i / W | 0) * T + 24, '#e2b45c', 8); miniDot(i); } }); G.big = null; SFX.gate(); G.shake = 8; say(powChest() ? 'The gate is open. Take the power up in the trees, then fight the boss' : `The gate is open. ${BOSSES[G.m.boss].name} is waiting`, 4); }
 function bits(x, y, col, n, sp = 130) { for (let i = 0; i < n && G.bits.length < 260; i++) { const a = Math.random() * TAU, v = sp * (.3 + Math.random()); G.bits.push({ x, y: y - 12, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, l: .3 + Math.random() * .4, m: .7, col, r: 2 + Math.random() * 3 }); } }
 function num(x, y, t, col = '#fff') { G.nums.push({ x: x + Math.random() * 16 - 8, y: y - 50, t, col, l: .7 }); }
 
@@ -348,7 +348,9 @@ function render() {
   G.cx = cam.x; G.cy = cam.y; const L = cam.x - hx, U = cam.y - hy, q = G.ground.width / (W * T); if (land) { LAND.open(c); drawPads(L, U, hx * 2, hy * 2); up = drawFloor(c, true, inUp); groundFx(); } else { const x = Math.max(0, L - 12), y = Math.max(0, U - 12), w = Math.min(W * T - x, hx * 2 + 24), h = Math.min(H * T - y, hy * 2 + 24); c.drawImage(G.ground, x * q, y * q, w * q, h * q, x, y, w, h); }
   const x0 = Math.max(0, (L / T | 0) - 1), x1 = Math.min(W - 1, ((L + hx * 2) / T | 0) + 1), y0 = Math.max(0, (U / T | 0) - 1), y1 = Math.min(H - 1, ((U + hy * 2) / T | 0) + 3), Q = [];
   if (!land) { G.soil ||= c.createPattern(detail(G.m.b), 'repeat'); G.soil.setTransform(new DOMMatrix().scale(.3)); c.fillStyle = G.soil; c.fillRect(L, U, hx * 2, hy * 2); } const wet = land || drawWater(c, s, x0, x1, y0, y1);
-  if (up || !land && drawFloor(c, false, inUp)) { if (!G.upOpen) Q.push([(G.M.up.y + 5) * T + 40, () => drawGrille(c, land)]); Q.push([(G.M.up.y + 7) * T - 60, () => drawTorches(c, land)]); }
+  if (up || !land && drawFloor(c, false, inUp)) { if (!G.upOpen) Q.push([(G.M.up.y + G.M.up.h - 2) * T + 40, () => drawGrille(c, land)]); Q.push([(G.M.up.y + G.M.up.h) * T - 60, () => drawTorches(c, land)]); }
+  for (const o of upWild()) if (inUp(o.x, o.y - 20, 60, 60)) Q.push([o.y - (o.k === 'log' ? 6 : 0), () => drawWild(c, o, land)]);
+  for (const o of upTrees()) if (inUp(o.x, o.y - 50 * o.z, 58 * o.z, 60 * o.z)) Q.push([o.y, () => drawTree(c, o, land)]);
   if (G.grass) for (let j = Math.max(0, U / 16 | 0); j <= Math.min(H * 3 - 1, (U + hy * 2 + 34) / 16 | 0); j++) { const L2 = G.grass[j]; if (L2.length) Q.push([j * 16 + 12, () => land ? grassGL(L2, L - 24, L + hx * 2 + 24) : drawGrass(c, L2, L - 24, L + hx * 2 + 24)]); }
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x, t = g[i];
     if (t === LIQ && !calm && !wet) { const a = G.t * 1.2 + i * 1.7, z = (Math.sin(a) + 1) / 2; c.globalAlpha = z * .6; ell(c, x * T + 24 + Math.cos(i) * 12, y * T + 26, 7 * z, 2 * z, G.m.lava ? '#ffe08a' : '#fff'); c.globalAlpha = 1; }
