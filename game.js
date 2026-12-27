@@ -92,6 +92,7 @@ function begin(mi, hero, got = [], who = party()) {
   shutBag(); shutMap(); if (hosting()) NET.run++; if (who.length === 1 && !online()) who[0].hero = hero; const m = MAPS[mi], M = makeMap(m), h = HEROES[who[0].hero];
   G = { mi, m, M, h, hero, D: DIFF[save.diff], t: 0, stop: 0, shake: 0, foes: [], shots: [], bits: [], loot: [], loot2: [], pals: [], fx2: [], fx: [], nums: [], amb: [], got: [], boss: null, gateOpen: false, kills: 0, coins: 0, flowT: 0, F: null,
     uid: 0, last: 0, gone: [], tough: 1 + (who.length - 1) * .4, ps: who.map((o, i) => makePlayer(o, M.start.x + (i % 2 ? 26 : 0), M.start.y + (i > 1 ? 26 : 0))) };
+  requestAnimationFrame(drawIcon);
   G.me = G.p = G.ps.find(p => p.peer && p.peer === NET.me) || G.ps[0]; G.h = G.me.h; G.hero = G.me.hero;
   tinted(m, () => { G.ground = paintGround(mi, M); }); G.props = m.kind === 'fort' ? null : props(mi); G.walls = G.props ? null : wallArt(m); castShadows(); plant(); LAND.load();
   D3.warm([...G.ps.map(p => () => D3.man({ ...p.look, lamp: true }, { t: 1, atk: 0 })), ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).flatMap(k => [0, 1].map(w => () => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: w })))), ...[0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: w })))]);

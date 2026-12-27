@@ -36,26 +36,11 @@ function feather(p) { if (!p.bag[3]) return false; p.bag[3]--; p.hp = Math.round
 function takeItem(p, it) { if (p.bag[it] >= BAGMAX) return false; p.bag[it]++; keepBag(p); SFX.coin(); if (local(p)) say(`${ITEMS[it].name} added to the backpack`, 1.8); return true; }
 
 /* ---------- desene ---------- */
-const LEATHER = ['#a5622f', '#8a4f28', '#6b3a1d'];
 HEROES.forEach(h => { h.look.bag = h.look.trim || '#e0a93a'; });
-// iconița de pe buton
-function bagIcon(c, o) { box(c, -9, -39, 18, 6, 3, '#e6d3a8'); box(c, -10.5, -34, 21, 21, 6, LEATHER[1]); box(c, -7, -24, 14, 9, 3, LEATHER[0]); box(c, -10.5, -35, 21, 11, 6, o.bag); box(c, -1.8, -27, 3.6, 5.5, 1, '#ffe9b0'); }
 
-/* ---------- materiale realiste: textură, lumină din stânga-sus, umbre ---------- */
-const TEX = {}, tone2 = (col, l) => shift(col, 0, l), px = (n, f) => { const cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), d = c.createImageData(n, n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = clamp(f(x, y), 0, 255), i = (y * n + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } c.putImageData(d, 0, 0); return cv; };
-// relief gri (128 = neutru), repetabil; se pune peste culoare cu „overlay”
-function texture(k) {
-  if (TEX[k]) return TEX[k]; const n = 256, r = rng(k === 'leather' ? 11 : 23), h = new Float32Array(n * n), at = (x, y) => h[(y & 255) * n + (x & 255)];
-  if (k === 'leather') { const g = 28, q = n / g, P = Array.from({ length: g * g }, () => [r(), r()]); // boabele pielii: celule cu șanțuri între ele
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x / q, Y = y / q, a = X | 0, e = Y | 0; let A = 9, B = 9; for (let v = e - 1; v < e + 2; v++) for (let u = a - 1; u < a + 2; u++) { const p = P[(v + g) % g * g + (u + g) % g], d = Math.hypot(u + p[0] - X, v + p[1] - Y); if (d < A) { B = A; A = d; } else if (d < B) B = d; } h[y * n + x] = Math.min(1, (B - A) * 2.6) + r() * .12; }
-    return TEX[k] = px(n, (x, y) => 112 + (at(x + 1, y + 1) - at(x - 1, y - 1)) * 62 + at(x, y) * 20); }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / 8, v = y / 8, su = Math.sin(Math.PI * (u % 1)), sv = Math.sin(Math.PI * (v % 1)); h[y * n + x] = ((u | 0) + (v | 0)) % 2 ? sv * (.55 + .45 * su) : su * (.55 + .45 * sv); } // pânză țesută
-  return TEX[k] = px(n, (x, y) => 84 + at(x, y) * 78 + (at(x + 1, y + 1) - at(x - 1, y - 1)) * 26 + r() * 20);
-}
-// umple forma „path” cu un material
-function skin(c, path, col, k = 'leather', z = .5, amt = 1) {
-  c.save(); c.beginPath(); path(c); c.fillStyle = col; c.fill(); c.shadowColor = 'transparent'; c.clip(); const p = c.createPattern(texture(k), 'repeat'); p.setTransform(new DOMMatrix().scale(z)); c.globalCompositeOperation = 'overlay'; c.globalAlpha = amt; c.fillStyle = p; c.beginPath(); path(c); c.fill(); c.restore();
-}
+/* ---------- lumină din stânga-sus, umbre, metal ---------- */
+const TEX = {}; // texturile pământului și ale ierbii (real.js)
+const tone2 = (col, l) => shift(col, 0, l);
 const drop = (c, blur, y, a = .55) => { const q = c.getTransform().a; c.shadowColor = `rgba(10,3,2,${a})`; c.shadowBlur = blur * q; c.shadowOffsetY = y * q; c.shadowOffsetX = y * q * .35; }, flat = c => { c.shadowColor = 'transparent'; };
 const lin = (c, x, y, X, Y, S) => { const g = c.createLinearGradient(x, y, X, Y); S.forEach((s, i) => Array.isArray(s) ? g.addColorStop(s[0], s[1]) : g.addColorStop(i / (S.length - 1), s)); return g; };
 const paint = (c, path, f) => { c.beginPath(); path(c); c.fillStyle = f; c.fill(); };
@@ -66,13 +51,6 @@ function ball(c, x, y, a, b, col, g = .5) { const q = c.createRadialGradient(x -
 const tube = (c, x, y, w, h, r, col) => paint(c, rr(x, y, w, h, r), lin(c, x, 0, x + w, 0, [[0, tone2(col, .55)], [.28, tone2(col, 1.28)], [.55, col], [1, tone2(col, .38)]]));
 const METAL = { brass: ['#7a5218', '#f7e2a0', '#c9973c', '#8a5e1e', '#e8c46a', '#6a4512'], steel: ['#4a525a', '#f2f7fa', '#a8b4be', '#5c6670', '#cdd7de', '#3c444c'] };
 const metal = (c, x, y, X, Y, k = 'brass') => lin(c, x, y, X, Y, METAL[k]);
-// puncte la distanțe egale pe un traseu: [x, y, unghi]
-function along(P, step) { const O = []; let left = step / 2; for (let i = 1; i < P.length; i++) { const [x, y] = P[i - 1], [X, Y] = P[i], d = Math.hypot(X - x, Y - y), a = Math.atan2(Y - y, X - x); let t = left; for (; t <= d; t += step) O.push([x + (X - x) * t / d, y + (Y - y) * t / d, a]); left = t - d; } return O; }
-const arc = (x, y, r, a, b) => Array.from({ length: 9 }, (_, i) => [x + Math.cos(a + (b - a) * i / 8) * r, y + Math.sin(a + (b - a) * i / 8) * r]);
-const quad = (x, y, X, Y, a, b) => Array.from({ length: 25 }, (_, i) => { const t = i / 24, u = 1 - t; return [u * u * x + 2 * u * t * X + t * t * a, u * u * y + 2 * u * t * Y + t * t * b]; });
-// cusătură: gaură, umbră, ață răsucită cu luciu
-function stitch(c, P, z = 1, col = '#e2c58c') { for (const [x, y, a] of along(P, 6.2 * z)) { c.save(); c.translate(x, y); c.rotate(a + .12); line(c, [[-2.3 * z, .7 * z], [2.3 * z, .7 * z]], 'rgba(18,6,2,.75)', 2 * z); line(c, [[-1.9 * z, 0], [1.9 * z, 0]], tone2(col, .72), 1.5 * z); line(c, [[-1.5 * z, -.3 * z], [1.4 * z, -.3 * z]], col, .7 * z); c.restore(); } }
-function rivet(c, x, y, r) { c.save(); drop(c, r, r * .4); paint(c, oval(x, y, r, r), '#5a3a10'); c.restore(); paint(c, oval(x, y, r, r), metal(c, x - r, y - r, x + r, y + r)); ball(c, x, y, r * .66, r * .66, '#c9973c', .9); }
 
 /* ---------- obiectele: desenate o dată la rezoluție mare, apoi folosite ca imagini ---------- */
 const ART = [
@@ -105,25 +83,27 @@ const ART = [
 function drawItem(c, i) { let s = ART[i].cv; if (!s) { s = ART[i].cv = document.createElement('canvas'); s.width = s.height = 252; const q = s.getContext('2d'); q.scale(7, 7); q.translate(18, 18); ART[i](q); } c.imageSmoothingQuality = 'high'; c.drawImage(s, -18, -18, 36, 36); }
 
 /* ---------- ghiozdanul ---------- */
-// fața: piele cu bob, clapă, curele cu catarame de alamă, ecuson cu eroul
-// pe telefonul ținut drept coperta e înaltă, iar închisă se vede turtită; de aceea e desenată alungit
-function drawCover(cv, look) {
-  const [c, w, h] = fit(cv), z = w / 100, k = h > w * 2 ? .47 : 1; c.clearRect(0, 0, w, h); c.scale(z, z / k); const H = h / z * k, F = H * .34, D = F + H * .27, R = [4, 11, 11, 4], tz = .24, body = rr(0, 0, 100, H, R), flap = c => { c.moveTo(2, 9); c.quadraticCurveTo(2, 2, 9, 2); c.lineTo(91, 2); c.quadraticCurveTo(98, 2, 98, 9); c.lineTo(98, F); c.quadraticCurveTo(50, D, 2, F); };
-  skin(c, body, '#6e3d1e', 'leather', tz); c.save(); c.beginPath(); body(c); c.clip(); paint(c, rr(0, 0, 100, H, 0), lin(c, 0, 0, 100, H, ['rgba(255,220,170,.22)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.5)'])); for (const [q, a] of [[7, .45], [4, .35], [1.6, .5]]) { c.strokeStyle = `rgba(16,5,1,${a})`; c.lineWidth = q; c.beginPath(); body(c); c.stroke(); } c.restore();
-  // buzunarul din față, umflat
-  const P = rr(12, H * .56, 76, H * .36, [4, 4, 11, 11]); c.save(); drop(c, 4, 2.2, .75); paint(c, P, '#5a3015'); c.restore(); skin(c, P, '#8a4e27', 'leather', tz); const g = c.createRadialGradient(42, H * .7, 4, 50, H * .74, 50); g.addColorStop(0, 'rgba(255,214,160,.34)'); g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(12,3,0,.62)'); paint(c, P, g); stitch(c, [[15, H * .58], [15, H * .92 - 11], ...arc(23, H * .92 - 11, 8, Math.PI, Math.PI / 2), ...arc(77, H * .92 - 11, 8, Math.PI / 2, 0), [85, H * .58]], .42);
+// fața: din aceleași poze ca interiorul; clapa are culoarea rucsacului fiecărui erou
+// pe telefonul ținut drept coperta e înaltă, iar închisă se vede turtită; de aceea e desenată alungit (icon: butonul din joc, fără ecuson)
+function drawCover(cv, look, icon) {
+  const [c, w, h] = fit(cv), z = w / 100, k = !icon && h > w * 2 ? .47 : 1; c.clearRect(0, 0, w, h); c.scale(z, z / k); c.imageSmoothingQuality = 'high'; const H = h / z * k, F = H * .47, body = rr(1.5, 1.5, 97, H - 3, 8); if (!picsOk) return paint(c, body, '#5a3218');
+  // cutia de piele, cu rama cusută
+  c.save(); c.beginPath(); body(c); c.clip(); const m = PIC.in1, q = Math.max(100 / m.width, H / m.height); c.drawImage(m, 50 - m.width * q / 2, H / 2 - m.height * q / 2, m.width * q, m.height * q); c.globalCompositeOperation = 'multiply'; paint(c, rr(0, 0, 100, H, 0), '#a5765a'); c.restore(); nine(c, PIC.fr1, 100, H, [42, 42, 42, 42], icon ? .5 : .34);
+  // buzunarul din față, plin
+  const y = H * .53, P = H * .4, L = document.createElement('canvas'); L.width = 520; L.height = Math.round(520 * P / 74); const p = L.getContext('2d'); p.imageSmoothingQuality = 'high'; nine(p, PIC.pk1, L.width, L.height, [24, 24, 24, 24], icon ? 2.6 : 1.7); c.save(); drop(c, 6, 3, .85); c.drawImage(L, 13, y, 74, P); c.restore(); const g = c.createRadialGradient(44, y + P * .55, 3, 50, y + P * .6, 38); g.addColorStop(0, 'rgba(255,206,145,.24)'); g.addColorStop(.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(12,4,0,.5)'); paint(c, rr(16, y + 3, 68, P - 5, 7), g);
   // clapa
-  c.save(); drop(c, 5, 3, .8); paint(c, flap, '#4a2814'); c.restore(); const col = tone2(look.bag, .74); skin(c, flap, col, 'leather', tz); paint(c, flap, lin(c, 0, 0, 60, D, ['rgba(255,240,215,.3)', 'rgba(0,0,0,0)', 'rgba(20,6,0,.48)'])); c.save(); c.beginPath(); flap(c); c.clip(); c.lineWidth = 3.4; c.strokeStyle = 'rgba(25,8,2,.5)'; c.beginPath(); flap(c); c.stroke(); c.lineWidth = .8; c.strokeStyle = 'rgba(255,235,200,.35)'; c.stroke(); c.restore(); stitch(c, [[5.5, 8], [5.5, F - 2], ...quad(5.5, F - 2, 50, D - 6, 94.5, F - 2), [94.5, 8]], .42, '#f0dcae');
-  // curele și catarame
-  for (const x of [22, 78]) { const Y = H * .6; c.save(); drop(c, 2.4, 1.2, .7); paint(c, rr(x - 5, 1, 10, Y + 14, [0, 0, 5, 5]), '#2e1609'); c.restore(); skin(c, rr(x - 5, 1, 10, Y + 14, [0, 0, 5, 5]), '#4e2a14', 'leather', tz * .8); paint(c, rr(x - 5, 1, 10, Y + 14, [0, 0, 5, 5]), lin(c, x - 5, 0, x + 5, 0, ['rgba(0,0,0,.5)', 'rgba(255,215,170,.24)', 'rgba(0,0,0,.02)', 'rgba(0,0,0,.5)'])); for (const s of [-3.4, 3.4]) stitch(c, [[x + s, 4], [x + s, Y - 5]], .3); for (let i = 0; i < 3; i++) paint(c, oval(x, Y + 5 + i * 3.2, .8, .8), '#120603');
-    c.save(); drop(c, 1.8, 1, .8); c.lineWidth = 2.6; c.strokeStyle = metal(c, x - 8, Y - 8, x + 8, Y + 5); c.beginPath(); c.roundRect(x - 7.4, Y - 7, 14.8, 11, 2); c.stroke(); c.restore(); c.lineWidth = .5; c.strokeStyle = 'rgba(255,250,225,.75)'; c.beginPath(); c.roundRect(x - 8.1, Y - 7.7, 16.2, 12.4, 2.4); c.stroke(); line(c, [[x - 6.4, Y - 1.4], [x + 1, Y - 1.4]], '#5a3a10', 1.9); line(c, [[x - 6.4, Y - 1.8], [x + .8, Y - 1.8]], '#f0d080', .9); }
-  // ecusonul
-  const y = H * .24; c.save(); drop(c, 2.6, 1.3, .7); paint(c, oval(50, y, 17.6, 17.6), '#5a3a10'); c.restore(); paint(c, oval(50, y, 17.6, 17.6), metal(c, 36, y - 16, 64, y + 16)); c.save(); c.beginPath(); c.arc(50, y, 15, 0, TAU); c.fillStyle = '#a89a80'; c.fill(); c.clip(); c.save(); c.translate(47.4, y + 127); c.scale(2.3, 2.3); if (D3.on()) { D3.begin(); const q = D3.add(8, .35, 1, () => D3.man({ ...look, weapon: 'none' }, { t: 1, mv: false, atk: 0 })); D3.end(); D3.put(c, q, 0, 0); } else human(c, { ...look, weapon: 'none' }, { t: 1, mv: false, up: false, atk: 0 }); c.restore(); const s = c.createRadialGradient(48, y - 4, 7, 50, y, 16); s.addColorStop(0, 'rgba(255,240,210,.12)'); s.addColorStop(1, 'rgba(40,16,4,.62)'); paint(c, oval(50, y, 15, 15), s); c.restore();
-  for (const q of [8, 92]) rivet(c, q, H - 8, 2);
+  const f = document.createElement('canvas'), n = PIC.close; f.width = n.width; f.height = n.height; const a = f.getContext('2d'); a.drawImage(n, 0, 0); a.globalCompositeOperation = 'color'; a.fillStyle = look.bag; a.fillRect(0, 0, f.width, f.height); a.globalCompositeOperation = 'destination-in'; a.drawImage(n, 0, 0); c.save(); drop(c, 7, 4, .9); c.drawImage(f, 1, 1, 98, F + H * .1); c.restore();
+  // curele și catarame, peste clapă
+  for (const x of [24, 76]) { const W = 14, Y = H * .55, s = .3; c.save(); drop(c, 3, 1.5, .8); c.drawImage(PIC.belt, x - W / 2, 1, W, Y + 6); c.drawImage(PIC.strap, x - 36 * s, Y, PIC.strap.width * s, PIC.strap.height * s); c.restore(); }
+  if (icon) return;
+  // ecusonul de alamă veche, cu fața eroului
+  const e = F * .47, R = Math.min(15, F * .3), v = R / 15; c.save(); drop(c, 3, 1.5, .8); paint(c, oval(50, e, R * 1.16, R * 1.16), lin(c, 36, e - R, 64, e + R, ['#c9a764', '#6b4a1e', '#a98343', '#3d270d'])); c.restore(); c.save(); c.beginPath(); c.arc(50, e, R, 0, TAU); c.fillStyle = '#7d6a4c'; c.fill(); c.clip(); c.save(); c.translate(50 - 2.6 * v, e + 127 * v); c.scale(2.3 * v, 2.3 * v); if (D3.on()) { D3.begin(); const o = D3.add(8, .35, 1, () => D3.man({ ...look, weapon: 'none' }, { t: 1, mv: false, atk: 0 })); D3.end(); D3.put(c, o, 0, 0); } else human(c, { ...look, weapon: 'none' }, { t: 1, mv: false, up: false, atk: 0 }); c.restore();
+  const o = c.createRadialGradient(48, e - R * .3, R * .4, 50, e, R * 1.05); o.addColorStop(0, 'rgba(255,225,170,.06)'); o.addColorStop(1, 'rgba(36,15,3,.78)'); paint(c, oval(50, e, R, R), o); c.restore(); for (let t = 0; t < 8; t++) paint(c, oval(50 + Math.cos(t * .785 + .39) * R * 1.08, e + Math.sin(t * .785 + .39) * R * 1.08, .7, .7), '#2c1a08');
 }
+const drawIcon = () => $('bagicon').clientWidth && drawCover($('bagicon'), (G?.me || { look: HEROES[0].look }).look, true);
 // pozele din bagart.js; până se încarcă, rucsacul se desenează fără ele și se reface singur
 const PIC = {}; let picsOk = false;
-function loadPics() { const L = Object.entries(BAGPIC), S = $('bag').style; return Promise.all(L.map(([k, d]) => { const m = PIC[k] = new Image(), u = 'data:image/webp;base64,' + d; if (['tt0', 'tt1', 'hinge', 'strap', 'close'].includes(k)) S.setProperty('--' + k, `url(${u})`); m.src = u; return m.decode(); })).then(() => { picsOk = true; BAG.size = BAG.sig = ''; $('torch').sig = ''; ITEMS.forEach((_, i) => { $('it' + i).firstChild.sig = ''; }); if (BAG.up) drawBag(); }).catch(e => console.warn('bag', e)); }
+function loadPics() { const L = Object.entries(BAGPIC), S = $('bag').style; return Promise.all(L.map(([k, d]) => { const m = PIC[k] = new Image(), u = 'data:image/webp;base64,' + d; if (['tt0', 'tt1', 'hinge', 'strap', 'close'].includes(k)) S.setProperty('--' + k, `url(${u})`); m.src = u; return m.decode(); })).then(() => { picsOk = true; BAG.size = BAG.sig = ''; $('torch').sig = ''; ITEMS.forEach((_, i) => { $('it' + i).firstChild.sig = ''; }); if (BAG.up) { drawCover($('bagcover'), bagger().look); drawBag(); } if (mode === 'play') drawIcon(); }).catch(e => console.warn('bag', e)); }
 // o poză întinsă la orice mărime: colțurile rămân la fel, se lungește doar mijlocul
 function nine(c, m, w, h, [l, t, r, b], k, x = 0, y = 0) {
   const X = [0, l, m.width - r, m.width], Y = [0, t, m.height - b, m.height], U = [x, x + l * k, x + w - r * k, x + w], V = [y, y + t * k, y + h - b * k, y + h];
@@ -170,7 +150,6 @@ ITEMS.forEach((t, i) => {
   const b = document.createElement('button'); b.id = 'it' + i; b.innerHTML = `<canvas></canvas><span><b>${t.name}</b><strong></strong><small>${t.text}</small><em></em></span>`; $(i < 4 || i === MEDKIT ? 'its0' : 'its1').append(b);
   b.onclick = () => tapItem(i);
 });
-{ const c = $('bagicon').getContext('2d'); c.translate(34, 70); c.scale(1.6, 1.6); c.translate(0, 13.5); c.scale(1.25, 1.25); lit(() => bagIcon(c, { bag: '#c9973c' })); }
 loadPics();
 $('torch').onclick = () => { const p = bagger(); if (!BAG.up || early()) return; if (guest()) lampKey(); else toggleLamp(p); drawBag(); };
 $('bagx').onclick = () => { if (!early()) closeBag(); }; $('bbag').onclick = () => { wake(); openBag(0); }; $('bag').addEventListener('pointerdown', e => { if (e.target === $('bag')) closeBag(); });
