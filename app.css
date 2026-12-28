@@ -12,16 +12,15 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
 #bag{padding:max(10px,var(--st)) max(10px,var(--sr)) max(10px,var(--sb)) max(10px,var(--sl))}
 .veil{padding:max(16px,var(--st)) max(16px,var(--sr)) max(16px,var(--sb)) max(16px,var(--sl))}
 @media(orientation:landscape) and (max-width:1000px){#tl{width:22vw}#bb{width:30vw}}
-/* iPhone, din iconiță: pagina primește un ecran mai scurt decât cel real, deci jocul se întinde singur până jos (vezi app.js) */
-html.bleed #gv,html.bleed #cv{bottom:auto;height:var(--full)}html.full,.full body{height:var(--full)}.full #menu,.full #back,.full #game,.full #bag,.full .veil{bottom:auto;height:var(--full)}
+/* din iconiță rădăcina cere tot ecranul (100vh), altfel iOS lasă o fâșie goală jos (vezi app.js) */
+@media (display-mode:standalone),(display-mode:fullscreen){html,body{height:100vh}}html.app,.app body{height:100vh}
 @media(max-width:430px){.deck .go{flex-wrap:nowrap;gap:8px}.go .seg button{padding:0 9px}.go .alt{padding:8px 10px}.go .big{padding:10px 8px}}
 /* ecranul de pornire */
 #start{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:6vh}#start:before{content:"";position:absolute;inset:0;background:linear-gradient(#184a4c,#1f5f58 55%,#2a1220)}#start>*{position:relative}#start b{transform-origin:0 0}#start.go{pointer-events:none}#start.go>:not(b){opacity:0;transition:opacity .12s}
-.full #start{bottom:auto;height:var(--full)}
 #start b{font:700 clamp(58px,15vmin,110px)/1 "Grenze Gotisch",Georgia,serif;text-shadow:0 4px 0 #0006,0 0 40px #ffcf6a55}
 #start div{width:min(56vw,260px);height:8px;border-radius:5px;background:#0006;overflow:hidden}#startbar{display:block;height:100%;width:6%;border-radius:5px;background:var(--gold);transition:width .25s}
 #starttip{font-size:20px;font-weight:700;text-shadow:0 1px 6px #000}
 #start small{position:absolute!important;left:0;right:0;bottom:calc(28px + var(--sb));text-align:center;font:700 19px "Alegreya Sans",sans-serif;color:#fff3dfd9}
-#bigmap{padding:max(12px,var(--st)) max(12px,var(--sr)) max(12px,var(--sb)) max(12px,var(--sl))}.full #bigmap{bottom:auto;height:var(--full)}
+#bigmap{padding:max(12px,var(--st)) max(12px,var(--sr)) max(12px,var(--sb)) max(12px,var(--sl))}
 @media(max-width:360px){.deck .go{flex-wrap:wrap}}
 #bacc{width:46px;height:44px;border-radius:10px;background:var(--panel);padding:0;display:grid;place-items:center;flex:none}@media(max-width:360px){header{gap:8px}h1{font-size:30px}}

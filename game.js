@@ -335,7 +335,7 @@ function hud() {
 }
 
 /* ---------- desen ---------- */
-function resize() { frame.s = 0; dpr = Math.min(2, devicePixelRatio || 1); vw = innerWidth; vh = window.fullH || innerHeight; cv.width = vw * dpr; cv.height = vh * dpr; cam.b = cam.s = clamp(Math.sqrt(vw * vh / (15 * 9.5 * T * T)), .85, 2.2); menuArt(); }
+function resize() { frame.s = 0; dpr = Math.min(2, devicePixelRatio || 1); vw = innerWidth; vh = innerHeight; cv.width = vw * dpr; cv.height = vh * dpr; cam.b = cam.s = clamp(Math.sqrt(vw * vh / (15 * 9.5 * T * T)), .85, 2.2); menuArt(); }
 function gateArt(c, X, Y) { for (let j = 0; j < 4; j++) { box(c, X + j * 12 + 1, Y - 20, 10, 64, 2, j % 2 ? '#7d5130' : '#8f6038'); poly(c, [[X + j * 12 + 1, Y - 19], [X + j * 12 + 6, Y - 28], [X + j * 12 + 11, Y - 19]], '#6b4527'); } box(c, X, Y - 6, T, 7, 0, '#3d3238'); box(c, X, Y + 24, T, 7, 0, '#3d3238'); for (let j = 0; j < 3; j++) ell(c, X + 8 + j * 16, Y - 2.5, 2, 2, '#c9b8a2'); }
 function lootArt(c, o) { const b = Math.sin(o.t * 4) * 3;
     if (o.k === 'coin') { ell(c, o.x, o.y + 5, 5, 2, 'rgba(0,0,0,.25)'); const w = 5.5 * Math.abs(Math.cos(o.t * 4)) + 1; ell(c, o.x, o.y - 3, w, 5.5, '#d8932f'); ell(c, o.x - .5, o.y - 3.5, w * .7, 4, '#ffdc7a'); }
@@ -504,7 +504,9 @@ function soles(key, draw) {
 }
 function stand(c, key, draw) { const o = soles(key, draw); c.translate(0, o.dy); if (o.shade) c.drawImage(o.shade, -30, -11, 60, 20); draw(c); }
 let LASTH = null;
+let SEEN = 0;
 function menuHeroes(now) {
+  if (window.LOBBY && Math.abs(now - SEEN) > 200) { SEEN = now; scene(); } // panoul se poate muta fără să-și schimbe mărimea; fundalul merge după el
   const t = calm ? 1 : now / 1000, three = D3.on(), i = heroNow(), cv = $('h' + i).firstChild; if (!cv.clientWidth) return; const s = wardrobe(i).on, look = lookOf(i), real = !three || modelOk(i, s), pic = real ? null : heroPic(i, s);
   // cât încă nu e gata eroul nou, rămâne pe stâncă cel dinainte, ca locul să nu fie gol nicio clipă
   if (three && !real && !pic) { if (LASTH && LASTH !== cv && cv.sig !== LASTH) { cv.width = LASTH.width; cv.height = LASTH.height; cv.getContext('2d').drawImage(LASTH, 0, 0); cv.sig = LASTH; } return; } LASTH = cv;

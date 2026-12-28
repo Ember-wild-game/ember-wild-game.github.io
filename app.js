@@ -1,15 +1,16 @@
 // Pornirea aplicației de iPhone. iOS poate șterge localStorage când rămâne fără spațiu,
 // așa că progresul se ține și în memoria aplicației (Preferences) și se pune la loc înainte de joc.
-// iOS dă uneori paginii un ecran mai scurt decât cel real (scade bara cu ora) și lasă o fâșie goală jos.
-// Din iconiță se întinde tot jocul până la margine; în Safari se întinde doar imaginea, iar butoanele rămân la locul lor.
-// Mărimile se așază uneori abia după pornire sau după rotire, fără să anunțe, așa că se mai verifică din când în când.
-let fillSig = ''; const fillScreen = () => {
-  const land = innerWidth > innerHeight, a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height), H0 = land ? a : b, gap = H0 - innerHeight, r = document.documentElement;
-  const ios = navigator.standalone !== undefined, icon = navigator.standalone === true || ios && matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches, whole = Math.abs(innerWidth - (land ? b : a)) < 3 && gap > 0 && gap < 121; // toată lățimea: nu e o fereastră mică pe iPad
-  const on = icon && whole, bleed = ios && !icon && whole, H = on || bleed ? H0 : 0, sig = [on, bleed, H, innerWidth, innerHeight].join(); if (sig === fillSig) return; const first = !fillSig; fillSig = sig;
-  r.classList.toggle('full', on); r.classList.toggle('bleed', bleed); r.style.setProperty('--full', H0 + 'px'); window.fullH = H; if (!first && window.LOBBY) resize();
-};
-fillScreen(); for (const t of ['resize', 'orientationchange', 'pageshow', 'focus']) addEventListener(t, fillScreen); window.visualViewport?.addEventListener('resize', fillScreen); setInterval(fillScreen, 700);
+// Din iconiță, iOS pornește pagina mai scurtă cu cât are bara cu ora și nu desenează nimic sub ea. Se întinde singur până jos (sub o secundă)
+// numai dacă rădăcina cere tot timpul 100vh (vezi app.css); de aceea clasa „app” nu se scoate niciodată, iar totul se așază după mărimea dată de iOS.
+const ICON = navigator.standalone === true || navigator.standalone !== undefined && matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+if (ICON) document.documentElement.classList.add('app');
+{ let w = innerWidth, h = innerHeight, tries = 0; const r = document.documentElement;
+  // iOS își schimbă uneori mărimea fără să anunțe: atunci se anunță de aici
+  const look = () => { if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; dispatchEvent(new Event('resize')); } if (scrollY) scrollTo(0, 0); };
+  addEventListener('resize', () => { w = innerWidth; h = innerHeight; }); for (const t of ['orientationchange', 'pageshow', 'focus']) addEventListener(t, () => { tries = 0; look(); }); window.visualViewport?.addEventListener('resize', look);
+  // dacă tot e mai scurtă, un pixel în plus pentru o clipă îl face să măsoare din nou
+  const short = () => { const g = (innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)) - innerHeight; return g > 0 && g < 80; };
+  setInterval(() => { look(); if (ICON && tries < 12 && short()) { tries++; r.style.height = 'calc(100vh + 1px)'; setTimeout(() => { r.style.height = ''; }, 120); } }, 600); }
 // o atingere cât se încarcă ajunge ca iPhone-ul să dea voie la sunet: muzica începe apoi exact când apare meniul
 window.booting = true; const soundTap = () => { try { window.earlyAC ??= new (window.AudioContext || window.webkitAudioContext)(); if (earlyAC.state !== 'running') earlyAC.resume().catch(() => { }); } catch { } };
 for (const t of ['touchend', 'click', 'keydown']) addEventListener(t, soundTap, { capture: true, once: true });
