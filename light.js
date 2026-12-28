@@ -287,7 +287,7 @@ precision highp float; in float d; in float h; out vec4 o; void main() { o = vec
   }
   // dacă nu atinge 45 de cadre, scade puțin rezoluția; dacă nu ajută (ecran blocat la 30), o pune la loc
   let sum = 0, cnt = 0, was = 0, stay = 0; function tune(ms) { if (ms > 250) return; sum += ms; if (++cnt < 60) return; const a = sum / cnt; sum = cnt = 0; if (was) { if (a > was * .92) { res = Math.min(1, res / .84); stay = 30; } was = 0; return; } if (stay > 0) { stay--; return; } if (a > 22 && res > .6) { was = a; res *= .84; } }
-  return { blob, load, ok, open, flush, tune, spr, art, el, hoop: hoopAt, halo: haloAt, rect, hero, feet, prints, car, lamp, ray, res: () => res, stats: () => [shelf ? shelf.y + shelf.h : 0, n, nl, nr, res] };
+  return { blob, load, pack, ok, open, flush, tune, spr, art, el, hoop: hoopAt, halo: haloAt, rect, hero, feet, prints, car, lamp, ray, res: () => res, stats: () => [shelf ? shelf.y + shelf.h : 0, n, nl, nr, res] };
 })();
 /* ---------- particule: polen în soare, licurici, scântei, ceață pe apă, praf și stropi sub tălpi ---------- */
 function motes(s, dt) {

@@ -17,7 +17,7 @@ function blend(a, b) {
   const r = progress(a); b = progress(b); r.day = dayBlend(r.day, b.day); r.coins = Math.max(r.coins, b.coins); r.open = Math.max(r.open, b.open); for (const k in r.up) r.up[k] = Math.max(r.up[k], b.up[k]); for (const k in b.done) r.done[k] = Math.min(r.done[k] || 1e9, b.done[k]);
   for (const k in b.bags) r.bags[k] = r.bags[k] ? r.bags[k].map((v, i) => Math.max(v, b.bags[k][i])) : b.bags[k]; for (const k in b.skins) r.skins[k] = r.skins[k] ? { own: [...new Set([...r.skins[k].own, ...b.skins[k].own])].sort((x, y) => x - y), on: r.skins[k].on } : b.skins[k]; return r;
 }
-function apply(d) { save = { ...save, ...progress(d) }; store(); wd = Math.min(save.map, save.open) / 6 | 0; HEROES.forEach(h => { h.warm = false; }); drawMenu(); menuArt(); center(); }
+function apply(d) { save = { ...save, ...progress(d) }; store(); wd = Math.min(save.map, save.open) / 6 | 0; drawMenu(); menuArt(); center(); }
 
 /* ---------- Google și Firebase ---------- */
 const home = () => location.origin + location.pathname.replace(/index\.html$/, ''), rnd = () => [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join('');

@@ -83,12 +83,26 @@ function localInput(i) {
 function as(p, fn) { const a = G.p, b = G.h; G.p = p; G.h = p.h; try { return fn(); } finally { if (G) { G.p = a; G.h = b; } } }
 function makePlayer(o, x, y) { const h = HEROES[o.hero], max = h.hp + save.up.hp * 20; const skin = local(o) ? wardrobe(o.hero).on : skinOf(o.skin); return { ...o, h, skin, look: lookOf(o.hero, skin), x, y, r: 13, swim: 1, hp: max, max, vx: 0, vy: 0, fx: 1, fy: 0, face: 1, up: false, mv: false, atk: 0, cool: 0, sp: 0, dash: 0, dcd: 0, inv: 1, hurt: 0, rage: 0, van: 0, shield: 0, song: 0, lunge: 0, tick: 0, rev: 0, down: false, regen: 0, sharp: 0, iron: 0, bp: 0, bag: [...bagOf(o)], item: -1, ht: 0, used: false, lamp: local(o) && !!save.lamp }; }
 
-// pregătește din timp harta aleasă, pe bucăți; după aceea Play pornește aproape imediat
-function prep(mi) {
-  const m = MAPS[mi], g = { mi, m, t: 0, ps: [] }, inG = f => () => { const o = G; G = g; try { f(); } finally { G = o; } }, warm = f => () => D3.on() && D3.warm([f]);
-  return [inG(() => { g.M = makeMap(m); }), inG(() => tinted(m, () => { g.ground = paintGround(mi, g.M); })), inG(() => { g.props = m.kind === 'fort' ? null : props(mi); g.walls = g.props ? null : wallArt(m); }), inG(() => { if (g.M.up) [0, 1].forEach(treeArt); }), ...[['leg', 0], ['leg', 1], ['leg', 2], ['log', 0], ['log', 1], ['log2', 0], ['young', 0], ['young', 1], ['bush', 0], ['bush', 1], ['stump', 0], ['rocks', 0]].map(q => inG(() => { if (g.M.up) wildArt(...q); })), inG(() => castShadows()), inG(() => plant()), inG(() => LAND.load()),
-    warm(() => { for (const [k, o] of [['wood', 0], ['wood', 1], ['key', 0], ['car', 0], ['pow', 0]]) D3.chest(k, o); }), ...(m.lava ? [] : [0, 1].map(w => warm(() => D3.foe(FOES[SEA.gator.includes(m.b) ? 'gator' : 'shark'], { t: 1, atk: 0, wind: w })))),
-    ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).map(k => warm(() => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: 0 })))), warm(() => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: 0 })))];
+// tot ce poate apărea pe hartă, în toate stările lui: se sculptează la încărcare, ca în joc să nu sacadeze nimic când îl vezi prima dată
+function cast(m, ps) {
+  const L = [], st = { t: 1, mv: false, atk: 0 }, sea = m.lava ? [] : [SEA.gator.includes(m.b) ? 'gator' : 'shark'], foes = [...new Set([...m.foes, BOSSES[m.boss].add, ...sea])].filter(k => FOES[k]);
+  for (const p of ps) { const l = p.look; for (const o of [{ lamp: true }, { lamp: false }]) for (const s of [st, { ...st, atk: .5 }, { ...st, mv: true, gv: 160 }]) L.push(() => D3.man({ ...l, ...o }, s)); L.push(() => D3.man({ ...l, swim: 1 }, st), () => D3.man({ ...l, weapon: 'none', cape: null }, st), () => D3.man({ ...l, sit: 1, weapon: 'none', lamp: false, item: -1 }, st)); for (let i = 0; i < ITEMS.length; i++) L.push(() => D3.man({ ...l, lamp: false, item: i, ht: .5 }, st)); }
+  if (ps.some(p => p.h.sp === 'pets')) L.push(() => D3.wolf(['#a8845c', '#7a5a3c', '#f0dcc0'], { t: 1, atk: 0 }));
+  L.push(() => D3.car({ t: 0, spin: 0, turn: 0, v: 0, lights: 0, paint: '#ffffff', who: ps.map(p => p.look) })); for (const k of ['wood', 'key', 'car', 'pow']) L.push(() => D3.chest(k, 1));
+  for (const k of foes) for (const w of [0, 1]) L.push(() => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: w * .5, wind: w }))); for (const w of [0, 1]) L.push(() => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: w * .5, wind: w }))); return L;
+}
+const wilds = () => { if (!G.M.up) return; [0, 1].forEach(treeArt); for (const [k, v] of WILDS) wildArt(k, v); };
+// pașii pregătirii; după ei begin() pornește aproape imediat
+function prep(mi, hero) {
+  const m = MAPS[mi], g = { mi, m, t: 0, ps: [] }, inG = f => () => { const o = G; G = g; try { f(); } finally { G = o; } }, ps = party().map(o => ({ look: lookOf(o.hero), h: HEROES[o.hero] })); if (ps.length === 1) ps[0] = { look: lookOf(hero), h: HEROES[hero] };
+  return [inG(() => { g.M = makeMap(m); }), inG(() => tinted(m, () => { g.ground = paintGround(mi, g.M); })), inG(() => { g.props = m.kind === 'fort' ? null : props(mi); g.walls = g.props ? null : wallArt(m); }), inG(wilds), inG(() => castShadows()), inG(() => plant()), inG(() => LAND.load()), ...cast(m, ps).map(f => inG(() => D3.warm([f])))];
+}
+// intră pe o hartă cu ecranul de încărcare; bara merge, nimic nu pare blocat
+let LOADING = false;
+async function enterMap(mi, hero) {
+  if (LOADING) return; if (!D3.on() || GROUND.mi === mi) return begin(mi, hero); LOADING = true; const q = $('ld'), bar = q.querySelector('i'), was = mode, nap = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))); q.querySelector('b').textContent = MAPS[mi].name; bar.style.transform = 'scaleX(.03)'; q.hidden = false; music(4); await nap();
+  try { const L = prep(mi, hero); let t = performance.now(); for (let i = 0; i < L.length; i++) { L[i](); if (performance.now() - t > 30) { bar.style.transform = `scaleX(${.05 + .85 * (i + 1) / L.length})`; music(3); await nap(); t = performance.now(); } } } catch (e) { console.warn('prep', e); }
+  if (mode === was && !guest()) begin(mi, hero); await nap(); LOADING = false; last = performance.now(); q.hidden = true;
 }
 function begin(mi, hero, got = [], who = party(), pow = 0) {
   shutBag(); shutMap(); if (hosting()) NET.run++; if (who.length === 1 && !online()) who[0].hero = hero; const m = MAPS[mi], M = makeMap(m), h = HEROES[who[0].hero];
@@ -97,7 +111,7 @@ function begin(mi, hero, got = [], who = party(), pow = 0) {
   G.car = newCar(); G.ck = 0; requestAnimationFrame(drawIcon);
   G.me = G.p = G.ps.find(p => p.peer && p.peer === NET.me) || G.ps[0]; G.h = G.me.h; G.hero = G.me.hero;
   tinted(m, () => { G.ground = paintGround(mi, M); }); G.props = m.kind === 'fort' ? null : props(mi); G.walls = G.props ? null : wallArt(m); castShadows(); plant(); LAND.load();
-  D3.warm([() => D3.car({ t: 0, spin: 0, turn: 0, v: 0, lights: 0, paint: '#ffffff', who: [] }), ...G.ps.map(p => () => D3.man({ ...p.look, lamp: true }, { t: 1, atk: 0 })), ...[...new Set([...m.foes, BOSSES[m.boss].add])].filter(k => FOES[k]).flatMap(k => [0, 1].map(w => () => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: 0, wind: w })))), ...[0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: 0, wind: w })))]);
+  { const t = D3.tick(); wilds(); D3.warm(cast(m, G.ps)); if (D3.on()) D3.sweep(t); }
   const r = rng(m.seed + 99), free = []; M.reach.forEach((d, i) => { if (d > 11 && M.g[i] !== BRIDGE && M.g[i] !== STEP) free.push({ x: i % W * T + 24, y: (i / W | 0) * T + 24 }); });
   const at = () => free[r() * free.length | 0];
   M.spots.forEach((s, i) => { if (got.includes(i)) { G.got.push(i); return; } G.loot.push({ k: 'apple', i, ...s, t: 0 }); for (let j = 0; j < 4; j++) { const a = j * TAU / 4 + .7; foe(m.foes[j % 3], s.x + Math.cos(a) * 85, s.y + Math.sin(a) * 85); } });
@@ -109,7 +123,12 @@ function begin(mi, hero, got = [], who = party(), pow = 0) {
   const c = G.miniBase = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   M.g.forEach((t, i) => { x.fillStyle = miniCol(t); x.fillRect(i % W, i / W | 0, 1, 1); });
   mode = 'play'; $('menu').hidden = true; $('game').hidden = false; $('veil').hidden = true; $('bb').hidden = true; $('sname').textContent = G.h.special.toLowerCase(); document.body.classList.toggle('duo', duo()); if (duo()) $('sname2').textContent = G.ps[1].h.special.toLowerCase(); $('mates').replaceChildren(); $('bname').textContent = '';
-  tag(G.loot); resize(); cam.x = G.p.x; cam.y = G.p.y; if (G.got.length === 3) openGate(); else say(`${m.name}. Find ${3 - G.got.length} golden apple${G.got.length === 2 ? '' : 's'}${M.up && !G.upOpen ? '. Find the key: a boss power is up in the trees' : ''}`, 5); hud();
+  tag(G.loot); resize(); rehearse(); cam.x = G.p.x; cam.y = G.p.y; if (G.got.length === 3) openGate(); else say(`${m.name}. Find ${3 - G.got.length} golden apple${G.got.length === 2 ? '' : 's'}${M.up && !G.upOpen ? '. Find the key: a boss power is up in the trees' : ''}`, 5); hud();
+}
+// desenează o dată, pe ascuns, locurile cu piese proprii (casa din copac, hangarul), ca imaginile lor să fie deja pe placa video
+function rehearse() {
+  if (!D3.on() || !vw) return; if (G.M.up && LAND.ok()) for (const [k, v] of WILDS) LAND.pack('wild' + k + v, () => wildArt(k, v)); const p = G.me, x = p.x, y = p.y, U = G.M.up, h = G.M.car && hangar();
+  try { for (const o of [U && { x: (U.x + 4) * T, y: (U.y + 4) * T }, U && { x: (U.x + 4) * T, y: (U.y + U.h) * T }, h && h.x && h, { x, y }]) if (o) { p.x = cam.x = o.x; p.y = cam.y = o.y; render(); } } catch (e) { console.warn('rehearse', e); } p.x = x; p.y = y; cam.v = 0; cam.px = x; cam.py = y; G.nums.length = 0; G.steps = [];
 }
 const tag = L => { for (const o of L) o.id ??= ++G.uid; };
 function addFx(o) { o.own = G.p; o.id = ++G.uid; o.t0 = G.t; G.fx.push(o); }
@@ -445,7 +464,7 @@ function reward(mi, t) { const old = save.done[mi], best = !old || t < old; if (
 function win() {
   const b = G.boss; G.won = true; mode = 'over'; release(); b.hp = 0; bits(b.x, b.y, '#ffcf4a', 60, 320); SFX.apple(); SFX.boom(); G.shake = calm ? 0 : 14; G.coins += 60; save.coins += 60; const t = Math.round(G.t), nx = G.mi + 1, { best, old } = reward(G.mi, t); if (nx < MAPS.length) save.map = nx; store();
   const tm = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, end = nx >= MAPS.length, ask = window.FEEDBACK && !old && (G.mi === 0 || G.mi % 6 === 2 || end); G.boss = null; // FEEDBACK: adresa paginii, doar pe itch.io; întreabă rar, la prima trecere $('bb').hidden = true;
-  setTimeout(() => G && mode === 'over' && panel(end ? 'You saved Emberwild' : 'Map cleared', `${b.name} is defeated. Time ${tm}${best && old ? ', a new record' : ''}, ${G.kills} enemies beaten, ${G.coins} coins earned.` + (end ? ' Try another hero, or play on Hard.' : ` Next: ${MAPS[nx].name}.`) + (ask ? ' Enjoying Emberwild? A comment on the game page helps a lot.' : ''), (end ? [['Menu', toMenu]] : [['Next map', () => begin(nx, G.hero)], ['Menu', toMenu, 1]]).concat(ask ? [['Leave a comment', () => window.open(window.FEEDBACK, '_blank', 'noopener'), 1]] : []), true), 1100);
+  setTimeout(() => G && mode === 'over' && panel(end ? 'You saved Emberwild' : 'Map cleared', `${b.name} is defeated. Time ${tm}${best && old ? ', a new record' : ''}, ${G.kills} enemies beaten, ${G.coins} coins earned.` + (end ? ' Try another hero, or play on Hard.' : ` Next: ${MAPS[nx].name}.`) + (ask ? ' Enjoying Emberwild? A comment on the game page helps a lot.' : ''), (end ? [['Menu', toMenu]] : [['Next map', () => enterMap(nx, G.hero)], ['Menu', toMenu, 1]]).concat(ask ? [['Leave a comment', () => window.open(window.FEEDBACK, '_blank', 'noopener'), 1]] : []), true), 1100);
 }
 
 /* ---------- meniu ---------- */
@@ -464,6 +483,16 @@ function drawMenu() {
   $('wname').textContent = `World ${wd + 1}: ${WORLDS[wd]}`; $('wprev').disabled = !wd; $('wnext').disabled = wd === WORLDS.length - 1;
   drawBadges(); for (let j = 0; j < 6; j++) { const i = wd * 6 + j, m = MAPS[i], b = $('m' + j), d = save.done[i]; b.disabled = i > save.open; b.setAttribute('aria-pressed', i === save.map); b.querySelector('b').textContent = m.name; b.querySelector('small').textContent = i > save.open ? 'Locked' : d ? `Best ${d / 60 | 0}:${String(d % 60).padStart(2, '0')}` : BOSSES[m.boss].name; }
 }
+// în meniu se mișcă doar eroul ales; ceilalți sunt poze gata făcute (pics/s*.webp), iar modelul celui ales se sculptează câte o piesă pe cadru
+function menuHeroes(now) {
+  const S = $('heroes'), t = calm ? 1 : now / 1000, three = D3.on(), me = heroNow(); let live = null;
+  HEROES.forEach((h, i) => {
+    const q = $('h' + i); if (q.offsetLeft > S.scrollLeft + S.clientWidth || q.offsetLeft + q.clientWidth < S.scrollLeft) return; const cv = q.firstChild, s = wardrobe(i).on, on = i === me, pic = heroPic(i, s), k = i + '|' + s; let real = on && (!three || modelOk(i, s)); if (!pic && !real && !on) return;
+    const sig = [k, on, !!pic, cv.clientWidth, cv.clientHeight].join(); if (!real && cv.sig === sig) return; cv.sig = real ? '' : sig; const [c, w, H] = fit(cv), z = Math.min(w / 58, H / 82) * (on ? 1 : .8), st = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2 - z, H - 12); c.scale(z, z); const look = lookOf(i);
+    if (real && three) { D3.begin(); live = D3.add(Math.min(z * dpr, 4.1), calm ? .35 : Math.sin(t * .8) * .9, 1, () => D3.man(look, st)); D3.end(); D3.put(c, live, 0, 0); } else if (pic) drawPic(c, pic); else { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, st); }
+    if (three) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalCompositeOperation = 'destination-out'; const g = c.createLinearGradient(w * .8, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(w * .8, H * .72, w * .2, H * .28); c.globalCompositeOperation = 'source-over'; }
+  });
+}
 function menuArt() { if (mode !== 'menu') return; const [c, w, h] = fit($('back'), Math.min(3, devicePixelRatio || 1)); VISTA.back(c, w, h); thumbs(); }
 function thumbs() { for (let j = 0; j < 6; j++) { const [c, w, h] = fit($('m' + j).firstChild); c.clearRect(0, 0, w, h); VISTA.poster(c, w, h, wd * 6 + j); } }
 HEROES.forEach((_, i) => $('h' + i).onclick = () => choose(i)); for (let j = 0; j < 6; j++) $('m' + j).onclick = () => { save.map = wd * 6 + j; store(); drawMenu(); menuArt(); };
@@ -471,7 +500,7 @@ function choose(i) { i = (i + HEROES.length) % HEROES.length; if (pickP && save.
 $('hprev').onclick = () => choose(heroNow() - 1); $('hnext').onclick = () => choose(heroNow() + 1); $('bfriends').onclick = () => { wake(); friendsPanel(); }; $('wprev').onclick = () => { wd--; drawMenu(); thumbs(); }; $('wnext').onclick = () => { wd++; drawMenu(); thumbs(); }; DIFF.forEach((_, i) => $('d' + i).onclick = () => { save.diff = i; store(); drawMenu(); });
 $('bmusic').onclick = () => { if (save.music && !save.mute) save.music = false; else { save.music = true; save.mute = false; } store(); drawMusic(); }; for (const k of ['click', 'touchend', 'keydown']) document.addEventListener(k, wake); // iPhone-ul pornește sunetul doar la o atingere
 document.addEventListener('visibilitychange', () => { if (!document.hidden && AC) wake(); });
-$('play').onclick = () => { if (guest()) return; wake(); const b = $('play'); if (b.busy) return; if (!D3.on()) return begin(save.map, save.hero); b.busy = true; b.textContent = 'Loading…'; music(4); setTimeout(() => { b.busy = false; b.textContent = 'Play'; if (mode === 'menu' && !guest()) begin(save.map, save.hero); }, 60); }; $('bshop').onclick = () => { wake(); panel('Upgrades', 'Spend the coins you collect on maps. Upgrades apply to every hero.', [['Done', () => $('veil').hidden = true]], true); }; $('bstore').onclick = openShop; $('bpause').onclick = pause;
+$('play').onclick = () => { if (guest()) return; wake(); enterMap(save.map, save.hero); }; $('bshop').onclick = () => { wake(); panel('Upgrades', 'Spend the coins you collect on maps. Upgrades apply to every hero.', [['Done', () => $('veil').hidden = true]], true); }; $('bstore').onclick = openShop; $('bpause').onclick = pause;
 
 /* ---------- comenzi ---------- */
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'act', KeyJ: 'act' };
@@ -494,8 +523,8 @@ const lift = e => { for (const j of [joy, joy2]) if (e.pointerId === j.id) { j.i
 /* ---------- bucla ---------- */
 let last = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame); if (BOX.up) { last = now; netTick(0); music(); boxFrame(); return; } if (mode === 'play' || mode === 'menu') pace(now - last); const dt = Math.max(0, Math.min(.033, (now - last) / 1000)); last = now;
-  netTick(dt); music(); if (mode === 'menu') { if (window.booting || now - (frame.m || 0) < 28) return; frame.m = now; if (storeFrame()) return; const S = $('heroes'), t = calm ? 1 : now / 1000, L = [], three = D3.on(); const cold = D3.cold(); if (three) D3.begin(); HEROES.forEach((h, i) => { const q = $('h' + i); if (three && !h.warm && cold()) return; if (q.offsetLeft > S.scrollLeft + S.clientWidth || q.offsetLeft + q.clientWidth < S.scrollLeft) return; const [c, w, H] = fit(q.firstChild), on = i === heroNow(), z = Math.min(w / 58, H / 82) * (on ? 1 : .8), s = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2 - z, H - 12); c.scale(z, z); const look = lookOf(i), q3 = three && D3.add(Math.min(z * dpr, 4.1), on && !calm ? Math.sin(t * .8) * .9 : .35, 1, () => D3.man(look, s)); h.warm = true; if (q3) L.push([c, q3, w, H]); else { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, s); } }); if (L.length) { D3.end(); for (const [c, q, w, H] of L) { D3.put(c, q, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalCompositeOperation = 'destination-out'; const g = c.createLinearGradient(w * .8, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(w * .8, H * .72, w * .2, H * .28); c.globalCompositeOperation = 'source-over'; } } return; }
+  requestAnimationFrame(frame); if (LOADING) { last = now; return; } if (BOX.up) { last = now; netTick(0); music(); boxFrame(); return; } if (mode === 'play') pace(now - last); const dt = Math.max(0, Math.min(.033, (now - last) / 1000)); last = now;
+  netTick(dt); music(); if (mode === 'menu') { if (window.booting || now - (frame.m || 0) < 28) return; frame.m = now; if (storeFrame()) return; menuHeroes(now); return; }
   if (!G) return;
   if (mode === 'play') { if (guest()) guestUpdate(dt); else if (G.stop > 0) G.stop -= dt; else { let q = dt; if (G.slow > 0) { G.slow -= dt; q *= .42 + .58 * (1 - Math.min(1, G.slow * 4)); } update(q); } }
   else if (mode === 'over') { G.t += dt; G.shake = Math.max(0, G.shake - dt * 24); G.bits = G.bits.filter(b => { b.l -= dt * .6; b.x += b.vx * dt; b.y += b.vy * dt; return b.l > 0; }); }

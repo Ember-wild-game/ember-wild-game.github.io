@@ -47,29 +47,25 @@ function loot(r) {
 }
 
 /* ---------- deschiderea ---------- */
-const BOX = { up: false, r: 0, t: 0, st: '', got: [], then: null, bits: [], bake: [], mid: [], shut: null, full: null, cards: [], f: -1 };
-// Cufărul se desenează 3D dinainte, cât așteaptă atingerea (câte o planșă pe cadru); la deschidere doar se schimbă pozele, iar mișcarea o face CSS.
-const LID = Array.from({ length: 18 }, (_, i) => { const t = (i + 1) / 18, q = t * t * (3 - 2 * t); return q + .09 * Math.sin(Math.PI * Math.max(0, t * 1.6 - .6)); }), LU = .75, BW = 120 * LU, BH = 104 * LU, BX = 45 * LU, BY = 82 * LU;
-function boxPics(lids, z) { // întoarce câte o pânză pentru fiecare deschidere a capacului
-  const K = RAR[BOX.r]; let Q = []; if (D3.on()) { D3.begin(); Q = lids.map(o => D3.add(z, .34, LU, () => D3.chest(K.kind, o, K.gem || null))); D3.end(); }
-  return lids.map((o, i) => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = Math.round(BW * z); c.height = Math.round(BH * z); x.setTransform(z, 0, 0, z, BX * z, BY * z); if (Q[i]) D3.put(x, Q[i], 0, 0); else { x.translate(0, -12); x.scale(1.2, 1.2); lootArt(x, { k: 'chest', x: 0, y: 0, t: 0, open: o > .5 ? 1 : 0 }); } return c; });
-}
-function boxShow(p) { const c = $('boxp'), x = c.getContext('2d'); if (!p) return; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(p, 0, 0, c.width, c.height); }
+const BOX = { up: false, r: 0, t: 0, st: '', got: [], then: null, bits: [], big: null, mid: null, cards: [], f: -1 }, LIDS = 18;
+// Cufărul e gata desenat (pics/c*, l*, făcute cu app/pics-gen.js): închis, deschis și 18 poziții ale capacului. La deschidere doar se schimbă poza, iar mișcarea o face CSS.
+function boxShow(p, i, cols, rows) { const c = $('boxp'), x = c.getContext('2d'), w = p.width / cols, h = p.height / rows; x.clearRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(p, i % cols * w, (i / cols | 0) * h, w, h, 0, 0, c.width, c.height); }
 function boxSize() { const w = innerWidth, h = innerHeight, z = Math.min(w / 58, h / 60, 10), q = $('box').style; q.setProperty('--z', z + 'px'); q.setProperty('--op', Math.min(1, h * .37 / 43 / z)); q.setProperty('--ray', Math.hypot(w, h) * 1.24 + 'px'); BOX.z = z; }
 function boxRays(col) { // razele și lumina: desenate o dată, apoi doar rotite
   const c = $('boxy'), n = c.width = c.height = 1024, x = c.getContext('2d'), R = n / 2, g = x.createRadialGradient(R, R, 8, R, R, R); g.addColorStop(0, col + 'e0'); g.addColorStop(1, col + '00'); x.fillStyle = g; x.translate(R, R); const rays = new Path2D(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; rays.moveTo(0, 0); rays.lineTo(Math.cos(a - .1) * R, Math.sin(a - .1) * R); rays.lineTo(Math.cos(a + .1) * R, Math.sin(a + .1) * R); } x.translate(-R, -R); x.save(); x.translate(R, R); x.clip(rays); x.translate(-R, -R); x.fillRect(0, 0, n, n); x.restore();
 }
 function openBox(r, then) {
-  const D = day(); if (!D.box[r]) return then?.(); D.box[r]--; const got = loot(r), q = $('box'), K = RAR[r], Z = Math.min(13, 1100 / BH); Object.assign(BOX, { up: true, r, t: 0, st: 'wait', got, then, bits: [], last: performance.now(), tap: 0, mid: [], shut: null, full: null, cards: [], f: -1 });
-  q.hidden = false; q.className = ''; for (const [k, v] of [['rc', K.c], ['rd', K.d], ['sd', .5 + r * .14 + 's']]) q.style.setProperty('--' + k, v); $('boxn').textContent = K.name + ' chest'; $('boxt').textContent = 'Tap to open'; $('boxr').replaceChildren(); $('boxok').hidden = true; boxSize(); boxRays(K.c);
-  const c = $('boxp'); c.width = Math.round(BW * Z); c.height = Math.round(BH * Z); BOX.shut = boxPics([0], Z)[0]; boxShow(BOX.shut); const [bc, w, h] = fit($('boxc'), Math.min(1.5, devicePixelRatio || 1)); bc.clearRect(0, 0, w, h);
-  BOX.bake = [() => BOX.full = boxPics([1], Z)[0], ...[0, 6, 12].map(i => () => BOX.mid.push(...boxPics(LID.slice(i, i + 6), Z / 2))), ...got.map((g, i) => () => BOX.cards.push(gotCard(g, i)))]; BOX.gap = 0; drawMenu(); q.focus({ preventScroll: true });
+  const D = day(); if (!D.box[r]) return then?.(); D.box[r]--; const got = loot(r), q = $('box'), K = RAR[r], id = {}; for (const k of ['big', 'mid']) BOX[k]?.close?.(); Object.assign(BOX, { up: true, r, t: 0, st: 'load', got, then, bits: [], last: performance.now(), tap: 0, big: null, mid: null, none: false, soon: false, id, cards: got.map(gotCard), f: -1 });
+  q.hidden = false; q.className = ''; for (const [k, v] of [['rc', K.c], ['rd', K.d], ['sd', .5 + r * .14 + 's']]) q.style.setProperty('--' + k, v); $('boxn').textContent = K.name + ' chest'; $('boxt').textContent = ''; $('boxr').replaceChildren(); $('boxok').hidden = true; boxSize(); boxRays(K.c);
+  const c = $('boxp'); c.width = 1350; c.height = 1170; const [bc, w, h] = fit($('boxc'), Math.min(1.5, devicePixelRatio || 1)); bc.clearRect(0, 0, w, h); drawMenu(); q.focus({ preventScroll: true });
+  const drop = () => { if (BOX.id !== id || BOX.st !== 'load') return; BOX.st = 'wait'; BOX.t = 0; $('boxt').textContent = 'Tap to open'; q.className = 'in'; };
+  picFile('c' + r).then(b => { if (BOX.id !== id) return b.close?.(); BOX.big = b; boxShow(b, 1, 2, 1); boxShow(b, 0, 2, 1); drop(); }, drop); picFile('l' + r).then(b => { if (BOX.id !== id) return b.close?.(); BOX.mid = b; if (BOX.big && BOX.st !== 'open') { boxShow(b, 0, 6, 3); boxShow(BOX.big, 0, 2, 1); } }, () => { BOX.none = true; });
 }
-function hitBox() { if (!BOX.up || BOX.st !== 'wait' || BOX.t < .35) return; BOX.tap++; BOX.st = 'shake'; BOX.t = 0; $('boxt').textContent = ''; $('box').className = 'shake'; SFX.zip(); if (BOX.r > 2) SFX.power(); }
-function shutBox() { if (BOX.st !== 'done') return; const f = BOX.then; Object.assign(BOX, { up: false, mid: [], shut: null, full: null, cards: [], bake: [] }); $('box').hidden = true; $('boxp').width = $('boxy').width = 1; f?.(); drawMenu(); }
+function hitBox() { if (BOX.up && (BOX.st === 'load' || BOX.st === 'wait' && BOX.t < .35)) { BOX.soon = true; return; } if (!BOX.up || BOX.st !== 'wait' || BOX.t < .35) return; BOX.tap++; BOX.st = 'shake'; BOX.t = 0; $('boxt').textContent = ''; $('box').className = 'shake'; SFX.zip(); if (BOX.r > 2) SFX.power(); }
+function shutBox() { if (BOX.st !== 'done') return; const f = BOX.then; for (const k of ['big', 'mid']) BOX[k]?.close?.(); Object.assign(BOX, { up: false, big: null, mid: null, id: null, cards: [] }); $('box').hidden = true; $('boxp').width = $('boxy').width = 1; f?.(); drawMenu(); }
 function gotCard(g, i) {
   const d = document.createElement('div'), c = document.createElement('canvas'), b = document.createElement('b'), s = document.createElement('small'); c.width = c.height = 144; d.style.animationDelay = .3 + i * .16 + 's'; const x = c.getContext('2d'); x.scale(2, 2);
-    if (g.k === 'coin') { coinPile(x); b.textContent = '+' + g.n; s.textContent = 'Coins'; } else if (g.k === 'item') { x.translate(36, 36); x.scale(1.75, 1.75); drawItem(x, g.it); b.textContent = 'x' + g.n; s.textContent = g.it === MEDKIT ? 'Medkit' : ITEMS[g.it].name; } else { d.className = 'sk'; b.textContent = SKINS[g.s].name + ' skin'; s.textContent = HEROES[g.h].name; const l = lookOf(g.h, g.s), st = { t: 1, mv: false, up: false, atk: 0 }; let q = null; if (D3.on()) { D3.begin(); q = D3.add(1.75, .35, 1, () => D3.man(l, st)); D3.end(); } x.translate(36, 67); x.scale(.88, .88); if (q) D3.put(x, q, 0, 0); else human(x, l, st); }
+    if (g.k === 'coin') { coinPile(x); b.textContent = '+' + g.n; s.textContent = 'Coins'; } else if (g.k === 'item') { x.translate(36, 36); x.scale(1.75, 1.75); drawItem(x, g.it); b.textContent = 'x' + g.n; s.textContent = g.it === MEDKIT ? 'Medkit' : ITEMS[g.it].name; } else { d.className = 'sk'; b.textContent = SKINS[g.s].name + ' skin'; s.textContent = HEROES[g.h].name; x.translate(36, 67); x.scale(.88, .88); picReady(g.h, g.s).then(p => p ? drawPic(x, p) : human(x, lookOf(g.h, g.s), { t: 1, mv: false, up: false, atk: 0 })); }
     d.append(c, b, s); return d;
 }
 function showGot() {
@@ -80,17 +76,18 @@ function coinPile(c, x = 36, y = 46, k = 1) { for (const [a, b] of [[-15, 4], [1
 // cadrul: pregătește pozele rămase, schimbă poza capacului și mișcă scânteile
 function boxFrame() {
   if (!BOX.up) return false; const now = performance.now(), B = BOX, K = RAR[B.r], dt = Math.min(.05, (now - B.last) / 1000), need = calm ? .1 : .5 + B.r * .14; B.last = now; B.t += dt;
-  if (B.bake.length && (B.st === 'shake' || B.t > .62) && ++B.gap > 2) { B.gap = 0; B.bake.shift()(); }
-  if (B.st === 'shake' && B.t > need && !B.bake.length) { B.st = 'open'; B.t = 0; $('box').className = 'open'; SFX.boom(); SFX.apple(); if (!calm) for (let i = 0; i < 34 + B.r * 16; i++) { const a = -Math.PI * (.12 + .76 * Math.random()), v = 260 + Math.random() * 520; B.bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 20 * B.z, y: innerHeight * .64 - 14 * B.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 1.3, l: 1 + Math.random() * .8, r: 3 + Math.random() * 5, c: i % 3 ? '#ffcf4a' : K.c, a: Math.random() * 9 }); } showGot(); }
-  if (B.st === 'open' || B.st === 'done') { const f = calm || !D3.on() ? LID.length : Math.min(LID.length, Math.floor(B.t / .38 * LID.length)); if (f !== B.f) { B.f = f; boxShow(B.mid[f] || B.full); } }
+  if (B.soon && B.st === 'wait' && B.t > .6) { B.soon = false; hitBox(); }
+  if (B.st === 'shake' && B.t > need && (B.mid || B.none || B.t > 4)) { B.st = 'open'; B.t = 0; $('box').className = 'open'; SFX.boom(); SFX.apple(); if (!calm) for (let i = 0; i < 34 + B.r * 16; i++) { const a = -Math.PI * (.12 + .76 * Math.random()), v = 260 + Math.random() * 520; B.bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 20 * B.z, y: innerHeight * .64 - 14 * B.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 1.3, l: 1 + Math.random() * .8, r: 3 + Math.random() * 5, c: i % 3 ? '#ffcf4a' : K.c, a: Math.random() * 9 }); } showGot(); }
+  if (B.big && (B.st === 'open' || B.st === 'done')) { const f = calm || !B.mid ? LIDS : Math.min(LIDS, Math.floor(B.t / .38 * LIDS)); if (f !== B.f) { B.f = f; f < LIDS ? boxShow(B.mid, f, 6, 3) : boxShow(B.big, 1, 2, 1); } }
   if (B.bits.length) { const [c, w, h] = fit($('boxc'), Math.min(1.5, devicePixelRatio || 1)); c.clearRect(0, 0, w, h); B.bits = B.bits.filter(b => { b.l -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += dt * 9; if (b.l <= 0 || b.y > h + 20) return false; c.globalAlpha = Math.min(1, b.l * 2); c.fillStyle = b.c; c.beginPath(); c.ellipse(b.x, b.y, b.r * (Math.abs(Math.cos(b.a)) * .8 + .2), b.r, 0, 0, TAU); c.fill(); return true; }); c.globalAlpha = 1; }
   return true;
 }
 addEventListener('resize', () => BOX.up && boxSize());
 
 /* ---------- fereastra: darul zilei, misiunile, cuferele ---------- */
-const chestPic = (cv, r, open = 0) => { const c = cv.getContext('2d'), w = cv.width, h = cv.height, K = RAR[r]; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); const z = Math.min(w / 50, h / 38); let q = null; if (D3.on()) { D3.begin(); q = D3.add(z, .38, 1, () => D3.chest(K.kind, open, K.gem || null)); D3.end(); } c.translate(w / 2 - z, h * .87); c.scale(z, z); if (q) D3.put(c, q, 0, 0); else { c.translate(0, -13); lootArt(c, { k: 'chest', x: 0, y: 0, t: 0, open }); } };
-let picOf = {}; const chestUrl = r => { if (picOf[r] && picOf[r][0] === D3.on()) return picOf[r][1]; const c = document.createElement('canvas'); c.width = 200; c.height = 160; chestPic(c, r); const u = c.toDataURL(); picOf[r] = [D3.on(), u]; return u; };
+const chestUrl = r => `pics/i${r}.webp`;
+// cât stai în meniu, pozele cuferelor se aduc din timp, ca să fie gata când deschizi unul
+const fetchBoxes = async () => { for (const k of ['c', 'l']) for (let r = 0; r < 5; r++) { const i = new Image(); i.src = `pics/${k}${r}.webp`; await new Promise(f => i.onload = i.onerror = f); } };
 function openDaily() { wake(); panel('Daily gifts', '', [['Done', closePanel]], drawDaily); $('veil').day = true; }
 function drawDaily() {
   const D = day(), n = runNow(), can = canClaim(), w0 = Math.floor((n - 1) / 7) * 7, lost = can && D.last && n === 1 && D.run > 1;
@@ -125,6 +122,6 @@ function skinMenu() {
 function menuIcons() {
   const at = (id, f) => { const c = $(id).firstChild.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 128, 104); c.imageSmoothingQuality = 'high'; f(c); }, pic = m => c => { const k = Math.min(116 / m.width, 90 / m.height), w = m.width * k, h = m.height * k; c.shadowColor = '#000a'; c.shadowBlur = 7; c.shadowOffsetY = 4; c.drawImage(m, 64 - w / 2, 54 - h / 2, w, h); c.shadowColor = 'transparent'; };
   at('btasks', c => { pic(PIC.i7)(c); }); at('bshop', pic(PIC.i5)); at('bstore', c => { c.scale(1.7, 1.7); coinPile(c, 37.6, 33, 1.12); }); at('bdaily', c => { const m = new Image(); m.onload = () => c.drawImage(m, 4, 4, 120, 96); m.src = chestUrl(4); });
-  at('bfriends', c => { let L = []; if (D3.on()) { D3.begin(); L = [[1, 40, .5], [0, 86, .1]].map(([h, x, y]) => [D3.add(2.4, y, 1, () => D3.man(lookOf(h, 0), { t: 1, mv: false, up: false, atk: 0 })), x]); D3.end(); } for (const [q, x] of L) if (q) { c.save(); c.beginPath(); c.rect(0, 0, 128, 98); c.clip(); c.translate(x, 172); c.scale(2.4, 2.4); D3.put(c, q, 0, 0); c.restore(); } if (!L.length) for (const [x, h] of [[40, 1], [86, 0]]) { c.save(); c.translate(x, 172); c.scale(2.4, 2.4); human(c, lookOf(h, 0), { t: 1, mv: false, up: false, atk: 0 }); c.restore(); } });
+  at('bfriends', c => { for (const [x, h] of [[40, 1], [86, 0]]) picReady(h, 0, 9000).then(p => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, 0, 128, 98); c.clip(); c.translate(x, 172); c.scale(2.4, 2.4); if (p) drawPic(c, p); else human(c, lookOf(h, 0), { t: 1, mv: false, up: false, atk: 0 }); c.restore(); }); });
 }
 function initDaily() { $('bdaily').onclick = openDaily; $('btasks').onclick = openTasks; $('box').onclick = e => { if (e.target.id !== 'boxok') hitBox(); }; $('box').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); BOX.st === 'done' ? shutBox() : hitBox(); } }; $('boxok').onclick = shutBox; setInterval(dayTick, 700); }

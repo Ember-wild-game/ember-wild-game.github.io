@@ -24,8 +24,18 @@ function dyed(c, s, metal) {
 // pentru desenele 2D: aceleași culori, puse direct pe haine
 function dyeLook(o) { const r = { ...o, dye: 0 }; for (const k of ['shirt', 'vest', 'pants', 'boot', 'belt', 'cape', 'robe', 'skirt', 'trim', 'hoodc']) if (r[k] && r[k] !== o.skin) r[k] = dyed(r[k], o.dye, k === 'trim'); return r; }
 
+// pozele gata făcute ale eroilor: o foaie pe erou, cu toate ținutele; din ea se păstrează doar ce s-a cerut
+const TILE = [-32, -80, 80, 88], TILES = new Map(), SHEETS = new Map(), picFile = async n => { const i = new Image(); i.src = `pics/${n}.webp`; await i.decode(); try { return await createImageBitmap(i); } catch { return i; } };
+function heroPic(h, s) {
+  const k = h + '|' + s, t = TILES.get(k); if (t !== undefined) return t; TILES.set(k, null); let p = SHEETS.get(h); if (!p) { SHEETS.set(h, p = picFile('s' + h)); p.finally(() => setTimeout(() => { SHEETS.delete(h); p.then(b => b.close?.(), () => { }); }, 4000)).catch(() => { }); }
+  p.then(b => { const c = document.createElement('canvas'), w = b.width / 8; c.width = w; c.height = b.height; c.getContext('2d').drawImage(b, s * w, 0, w, b.height, 0, 0, w, b.height); TILES.set(k, c); }).catch(() => setTimeout(() => TILES.delete(k), 5000)); return null;
+}
+const picReady = async (h, s, ms = 2500) => { const e = performance.now() + ms; while (!heroPic(h, s) && performance.now() < e) await new Promise(r => setTimeout(r, 40)); return heroPic(h, s); };
+const drawPic = (c, t) => { c.imageSmoothingQuality = 'high'; c.drawImage(t, ...TILE); };
+const MODELS = new Map(), modelOk = (h, s) => { const k = h + '|' + s, g = D3.gen() + '|' + (D3.swept?.() || 0); if (MODELS.get(k) === g) return true; if (D3.step(() => D3.man(lookOf(h, s), { t: 1, mv: false, up: false, atk: 0 }))) { MODELS.set(k, g); return true; } return false; };
+
 /* ---------- fereastra ---------- */
-const SHOP = { up: false, hero: 0, pick: 0, todo: [], seen: new Set() };
+const SHOP = { up: false, hero: 0, pick: 0, todo: [] };
 function openShop() { wake(); SHOP.hero = heroNow(); SHOP.pick = wardrobe(SHOP.hero).on; SHOP.up = true; panel('Shop', 'Pay with the coins you collect on maps.', [['Done', closePanel]], drawStore); }
 function drawStore() {
   const h = HEROES[SHOP.hero], w = wardrobe(SHOP.hero), s = SKINS[SHOP.pick], own = w.own.includes(SHOP.pick), on = w.on === SHOP.pick, n = bagFor(SHOP.hero)[MEDKIT], miss = c => save.coins < c ? `Need ${c - save.coins} more coins` : '';
@@ -35,13 +45,14 @@ function drawStore() {
 <div class="med"><canvas id="smed" width="112" height="112"></canvas><span><b>Medkit</b><small>Full health. In the backpack: ${n} of ${BAGMAX}</small></span><button class="big" id="sbuym" ${n >= BAGMAX || save.coins < MEDCOST ? 'disabled' : ''}>${n >= BAGMAX ? 'Full' : `Buy<i class="coin"></i>${MEDCOST}`}</button></div></div></div>`;
   const go = d => { SHOP.hero = (SHOP.hero + d + HEROES.length) % HEROES.length; SHOP.pick = wardrobe(SHOP.hero).on; drawStore(); $(d > 0 ? 'snext' : 'sprev').focus({ preventScroll: true }); }; $('sprev').onclick = () => go(-1); $('snext').onclick = () => go(1);
   SKINS.forEach((_, i) => $('sk' + i).onclick = () => { const y = $('veil').scrollTop; SHOP.pick = i; drawStore(); $('sk' + i).focus({ preventScroll: true }); $('veil').scrollTop = y; });
-  $('sbuy').onclick = () => { if (!w.own.includes(SHOP.pick)) { if (save.coins < s.cost) return; save.coins -= s.cost; w.own.push(SHOP.pick); SFX.apple(); } else SFX.zip(); w.on = SHOP.pick; HEROES[SHOP.hero].warm = false; NET.acc = 9; done2(); };
+  $('sbuy').onclick = () => { if (!w.own.includes(SHOP.pick)) { if (save.coins < s.cost) return; save.coins -= s.cost; w.own.push(SHOP.pick); SFX.apple(); } else SFX.zip(); w.on = SHOP.pick; NET.acc = 9; done2(); };
   $('sbuym').onclick = () => { const b = bagFor(SHOP.hero); if (save.coins < MEDCOST || b[MEDKIT] >= BAGMAX) return; save.coins -= MEDCOST; b[MEDKIT]++; SFX.heal(); NET.acc = 9; done2(); };
-  const done2 = () => { const y = $('veil').scrollTop; store(); drawStore(); drawMenu(); $('veil').scrollTop = y; }, c = $('smed').getContext('2d'); c.translate(56, 56); c.scale(2.9, 2.9); drawItem(c, MEDKIT); SHOP.todo = []; SKINS.forEach((_, i) => SHOP.seen.has(SHOP.hero * 100 + i) ? skinPic($('sk' + i).firstChild, i, .35) : SHOP.todo.push(i));
+  const done2 = () => { const y = $('veil').scrollTop; store(); drawStore(); drawMenu(); $('veil').scrollTop = y; }, c = $('smed').getContext('2d'); c.translate(56, 56); c.scale(2.9, 2.9); drawItem(c, MEDKIT); SHOP.todo = []; SKINS.forEach((_, i) => skinPic($('sk' + i).firstChild, i, .35, true) || SHOP.todo.push(i));
 }
 // un erou într-o ținută, pe o pânză din magazin
-function skinPic(cv, s, yaw) {
-  const [c, w, h] = fit(cv), z = Math.min(w / 50, h / 78), look = lookOf(SHOP.hero, s), st = { t: calm ? 1 : performance.now() / 1000, mv: false, up: false, atk: 0 }; if (!w) return; let q = null; if (D3.on()) { D3.begin(); q = D3.add(Math.min(z * dpr, 4.1), yaw, 1, () => D3.man(look, st)); D3.end(); } c.clearRect(0, 0, w, h); c.translate(w / 2 - z, h - 8 * z / 1.6); c.scale(z, z); if (q) D3.put(c, q, 0, 0); else human(c, look, st);
+function skinPic(cv, s, yaw, still) {
+  const pic = heroPic(SHOP.hero, s), real = !still && (!D3.on() || modelOk(SHOP.hero, s)); if (!real && !pic) return false;
+  const [c, w, h] = fit(cv), z = Math.min(w / 50, h / 78), look = lookOf(SHOP.hero, s), st = { t: calm ? 1 : performance.now() / 1000, mv: false, up: false, atk: 0 }; if (!w) return false; let q = null; if (D3.on() && real) { D3.begin(); q = D3.add(Math.min(z * dpr, 4.1), yaw, 1, () => D3.man(look, st)); D3.end(); } c.clearRect(0, 0, w, h); c.translate(w / 2 - z, h - 8 * z / 1.6); c.scale(z, z); if (q) D3.put(c, q, 0, 0); else if (pic) drawPic(c, pic); else human(c, look, st); return true;
 }
 // câte o ținută pe cadru, ca fereastra să nu înghețe cât se fac modelele
-function storeFrame() { if (!SHOP.up) return false; if ($('veil').hidden || !$('sbig')) { SHOP.up = false; $('shop').className = ''; return false; } if (SHOP.todo.length) { const i = SHOP.todo.shift(); skinPic($('sk' + i).firstChild, i, .35); SHOP.seen.add(SHOP.hero * 100 + i); } skinPic($('sbig'), SHOP.pick, calm ? .35 : performance.now() / 1000 * .9); return true; }
+function storeFrame() { if (!SHOP.up) return false; if ($('veil').hidden || !$('sbig')) { SHOP.up = false; $('shop').className = ''; return false; } SHOP.todo = SHOP.todo.filter(i => !skinPic($('sk' + i).firstChild, i, .35, true)); skinPic($('sbig'), SHOP.pick, calm ? .35 : performance.now() / 1000 * .9); return true; }

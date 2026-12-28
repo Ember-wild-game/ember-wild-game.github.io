@@ -152,9 +152,10 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
     AU = { sc, n: 1 }; scope(0); fn(s); AU = old;
   }
   // h = mărimea ochiurilor, k = cât se topesc formele între ele; c1, c2 = culorile T1 și T2
+  let BUD = 1 / 0, MISS = 0; // câte piese noi are voie să sculpteze acum; restul rămân pentru cadrele următoare
   function S(key, h, k, fn, c1, c2, o = {}) {
     if (CAP) return fn(); if (AU?.probe) return; if (!c1) key += [HUE, LUM, SAT]; if (DYE) key += '~' + DYE; let M = MESH.get(key);
-    if (!M) { const m = mt, l = []; l.raw = []; CAP = l; mt = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; KK = k; try { fn(); } finally { CAP = null; mt = m; KK = 1; } MESH.set(key, M = build(l, h, o)); }
+    if (!M) { if (BUD <= 0) { MISS++; return; } BUD--; const m = mt, l = []; l.raw = []; CAP = l; mt = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; KK = k; try { fn(); } finally { CAP = null; mt = m; KK = 1; } MESH.set(key, M = build(l, h, o)); }
     stamp(M, c1, c2);
   }
   function stamp(M, c1, c2) {
@@ -706,20 +707,20 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, AW, H); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return sheet3 = { H, ms, fb, tex: t, rb };
   }
   function end(dark = 0, direct = false) {
-    if (!list.length) return; const H = Math.min(AH, py + row), rich = STAGE.rich, l = [-.6, .74, .42], q = Math.hypot(...l), mix3 = (a, b) => a.map((v, i) => v + (b[i] - v) * dark), nG = list.length, G = new Float32Array(nG * F);
+    if (!list.length) return; const H = Math.min(AH, py + row), LW = direct ? AW : Math.min(AW, Math.ceil(Math.max(...list.map(e => e.x + e.w)) / 256) * 256), rich = STAGE.rich, l = [-.6, .74, .42], q = Math.hypot(...l), mix3 = (a, b) => a.map((v, i) => v + (b[i] - v) * dark), nG = list.length, G = new Float32Array(nG * F);
     // câte o bucată de pământ sub fiecare personaj, pe care cade umbra
     list.forEach((e, k) => { const i = k * F, u = e.u; G[i] = 130 * u; G[i + 5] = .01; G[i + 10] = 130 * u; G[i + 3] = G[i + 7] = G[i + 15] = 1; G.set(e.cell.slice(0, 3), i + 20); G[i + 23] = 1; G[i + 24] = u; });
     gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, vb); const up = (D, n, at) => { if (n) gl.bufferSubData(gl.ARRAY_BUFFER, at * F * 4, D, 0, n * F); return at + n; }, P = n => { for (let i = 0; i < 7; i++) gl.vertexAttribPointer(i + 2, 4, gl.FLOAT, false, F * 4, n * F * 4 + i * 16); };
     const oB = up(A, nA, 0), oG = up(B, nB, oB); let o = up(G, nG, oG); const L = []; for (const M of MESH.values()) if (M.n && o + M.n < MAX + 3000) { gl.bindVertexArray(M.vao); P(o); o = up(M.D, M.n, o); L.push(M); } gl.bindVertexArray(base);
-    gl.uniform3f(U.L, l[0] / q, l[1] / q, l[2] / q); gl.uniform3fv(U.sun, mix3([2.05, 1.72, 1.3], [1.5, 1.55, 1.7])); gl.uniform3fv(U.sky, mix3([.25, .31, .43], [.36, .42, .56])); gl.uniform1f(U.soft, rich ? 1.3 : 0); gl.uniform1f(U.wt, direct ? weather()[1] : 0); gl.uniform1f(U.wv, G2T()); gl.uniform3fv(U.wc, seaTint()); const pg = paper(H); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.viewport(0, 0, AW, AH); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, AH - H, AW, H); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.uniform3f(U.L, l[0] / q, l[1] / q, l[2] / q); gl.uniform3fv(U.sun, mix3([2.05, 1.72, 1.3], [1.5, 1.55, 1.7])); gl.uniform3fv(U.sky, mix3([.25, .31, .43], [.36, .42, .56])); gl.uniform1f(U.soft, rich ? 1.3 : 0); gl.uniform1f(U.wt, direct ? weather()[1] : 0); gl.uniform1f(U.wv, G2T()); gl.uniform3fv(U.wc, seaTint()); const pg = paper(H); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.viewport(0, 0, AW, AH); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, AH - H, LW, H); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     const prims = (m, n, at) => { gl.uniform1i(U.mode, m); P(at); const [o, k] = count[m < 2 ? 1 : 0]; if (n) gl.drawElementsInstanced(gl.TRIANGLES, k, gl.UNSIGNED_SHORT, o, n); }, go = m => { prims(m, nA, 0); for (const M of L) { gl.bindVertexArray(M.vao); gl.drawElementsInstanced(gl.TRIANGLES, M.k, gl.UNSIGNED_INT, 0, M.n); } gl.bindVertexArray(base); }; gl.uniform1f(U.pz, list[0].z); gl.uniform1f(U.ek, direct ? 1 - dark * .7 : 0);
-    if (rich) { gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.CULL_FACE); go(0); gl.bindTexture(gl.TEXTURE_2D, tex); } gl.bindFramebuffer(gl.FRAMEBUFFER, pg.ms); gl.viewport(0, pg.H - AH, AW, AH); gl.scissor(0, pg.H - H, AW, H);
+    if (rich) { gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.CULL_FACE); go(0); gl.bindTexture(gl.TEXTURE_2D, tex); } gl.bindFramebuffer(gl.FRAMEBUFFER, pg.ms); gl.viewport(0, pg.H - AH, AW, AH); gl.scissor(0, pg.H - H, LW, H);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); if (rich) prims(3, nG, oG); else go(1); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); go(2);
     if (nB) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); prims(2, nB, oB); gl.depthMask(true); }
-    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pg.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, pg.fb); gl.blitFramebuffer(0, pg.H - H, AW, pg.H, 0, pg.H - H, AW, pg.H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pg.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, pg.fb); gl.blitFramebuffer(0, pg.H - H, LW, pg.H, 0, pg.H - H, LW, pg.H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     if (direct) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return; }
-    if (gcv.width !== AW || gcv.height !== pg.H) { gcv.width = AW; gcv.height = pg.H; } if (snap.height < pg.H) snap.height = pg.H; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pg.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, AW, pg.H, 0, 0, AW, pg.H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const c = snap.getContext('2d'); c.clearRect(0, 0, AW, H); c.drawImage(gcv, 0, 0, AW, H, 0, 0, AW, H);
+    const h2 = Math.min(pg.H, Math.ceil(H / 128) * 128); if (gcv.width !== LW || gcv.height !== h2) { gcv.width = LW; gcv.height = h2; } if (snap.width < AW) snap.width = AW; if (snap.height < h2) snap.height = h2; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pg.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, pg.H - h2, LW, pg.H, 0, 0, LW, h2, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const c = snap.getContext('2d'); c.clearRect(0, 0, LW, H); c.drawImage(gcv, 0, 0, LW, H, 0, 0, LW, H);
   }
   const G2T = () => G && !calm ? G.t % 600 : 0, seaTint = () => { if (!G) return [.2, .4, .45]; return G.seaT ||= G.m.b === 7 ? [.3, .15, .08] : rgb(shift(G.m.liqc, 0, .8, .8)).map(v => v / 255); };
   // ridică, afundă sau apleacă tot ce desenează fn; wet = ce e sub 0 se vede prin apă
@@ -727,9 +728,11 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
   // tălpile ajung în (x, y)
   const put = (c, q, x, y, k = 1) => { if (q) c.drawImage(snap, q.x, q.y, q.w, q.h, x - 45 * q.u * k, y - 82 * q.u * k, q.w / q.z * k, q.h / q.z * k); };
   // sculptează dinainte (la încărcarea hărții) și uită modelele hărților vechi
-  function warm(L) { if (!on()) return; if (MESH.size > 70) { for (const [k, M] of MESH) if (tick - M.seen > 90) { M.dead = true; gl.deleteVertexArray(M.vao); M.buf.forEach(b => gl.deleteBuffer(b)); MESH.delete(k); } } for (const f of L) { begin(); add(1, 0, 1, f); } begin(); }
-  const cold = () => { const n = MESH.size; return () => MESH.size > n; };
-  return { gait, pace, bossZ: id => RZ[id] || 1.35, on, cv: gcv, ctx: () => gl, gen: () => gen, paper: () => sheet3, W: AW, warm, cold, begin, add, end, put, pose, chest, man, foe, boss, car, wolf: (k, s) => FOE.wolf(k, s), turret: TURRET, stats: () => [nA, nB, list.length, MESH.size, [...MESH.values()].reduce((a, M) => a + M.k / 3 * M.n, 0), Math.round(TIME)] };
+  let SW = 0; function sweep(t) { SW++; for (const [k, M] of MESH) if (M.seen < t) { M.dead = true; gl.deleteVertexArray(M.vao); M.buf.forEach(b => gl.deleteBuffer(b)); MESH.delete(k); } }
+  function warm(L) { if (!on()) return; if (MESH.size > 260) sweep(tick - 400); for (const f of L) { begin(); add(1, 0, 1, f); } begin(); }
+  // sculptează cel mult o piesă din model; adevărat când e gata tot
+  function step(f) { BUD = 1; MISS = 0; try { warm([f]); } finally { BUD = 1 / 0; } return !MISS; }
+  return { gait, pace, bossZ: id => RZ[id] || 1.35, on, cv: gcv, ctx: () => gl, gen: () => gen, paper: () => sheet3, W: AW, warm, step, sweep: t => MESH.size > 90 && sweep(t), tick: () => tick, swept: () => SW, begin, add, end, put, pose, chest, man, foe, boss, car, wolf: (k, s) => FOE.wolf(k, s), turret: TURRET, keys: () => [...MESH.keys()], stats: () => [nA, nB, list.length, MESH.size, [...MESH.values()].reduce((a, M) => a + M.k / 3 * M.n, 0), Math.round(TIME)] };
 })();
 // încotro privește un personaj: jucătorii spre țintă, monștrii spre cel mai apropiat erou sau spre unde merg
 function yawOf(e, x, y) { if (Math.abs(x) + Math.abs(y) < .01) return e.yw ?? 0; const g = Math.atan2(x, y); if (e.yw === undefined) return e.yw = g; let d = (g - e.yw + Math.PI * 3) % TAU - Math.PI; return e.yw += d * .22; }
