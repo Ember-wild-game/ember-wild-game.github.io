@@ -474,8 +474,8 @@ function toMenu() { shutBag(); shutMap(); release(); document.body.classList.rem
 const fit = (cv, r = Math.min(2, devicePixelRatio || 1)) => { const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * r)) cv.width = Math.round(w * r); if (cv.height !== Math.round(h * r)) cv.height = Math.round(h * r); const c = cv.getContext('2d'); c.setTransform(r, 0, 0, r, 0, 0); return [c, w, h]; };
 $('heroes').innerHTML = HEROES.map((h, i) => `<button id="h${i}" aria-label="${h.name}"><canvas></canvas></button>`).join('');
 $('maps').innerHTML = [0, 1, 2, 3, 4, 5].map(i => `<button id="m${i}"><canvas></canvas><span><b></b><small></small></span></button>`).join(''); let wd = 0; // lumea afișată
-// eroul nou apare pe loc, cu tălpile pe stâncă; vecinii lui se încarcă din timp, ca următorul să apară pe loc
-const center = dir => { const i = heroNow(), n = HEROES.length, b = $('h' + i); for (const j of [i, (i + 1) % n, (i + n - 1) % n]) PHOTO.load(HEROES[j].look.fit); if (dir && !calm && b.animate) { b.getAnimations?.().forEach(a => a.cancel()); b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }); } };
+// eroul nou se vede din prima clipă, cu tălpile pe stâncă; vecinii lui se încarcă din timp, ca următorul să apară pe loc
+const center = () => { const i = heroNow(), n = HEROES.length; for (const j of [i, (i + 1) % n, (i + n - 1) % n]) { PHOTO.load(HEROES[j].look.fit); heroPic(j, wardrobe(j).on); } if (window.LOBBY && mode === 'menu') menuHeroes(performance.now()); };
 $('diff').innerHTML = DIFF.map((d, i) => `<button id="d${i}">${d[0]}</button>`).join('');
 const drawMusic = () => { const on = save.music && !save.mute; $('bmusic').setAttribute('aria-pressed', on); $('bmusic').setAttribute('aria-label', on ? 'Turn music off' : 'Turn music on'); };
 function drawMenu() {
@@ -503,8 +503,11 @@ function soles(key, draw) {
   if (SOLES.size > 40) SOLES.clear(); SOLES.set(key, o); return o;
 }
 function stand(c, key, draw) { const o = soles(key, draw); c.translate(0, o.dy); if (o.shade) c.drawImage(o.shade, -30, -11, 60, 20); draw(c); }
+let LASTH = null;
 function menuHeroes(now) {
   const t = calm ? 1 : now / 1000, three = D3.on(), i = heroNow(), cv = $('h' + i).firstChild; if (!cv.clientWidth) return; const s = wardrobe(i).on, look = lookOf(i), real = !three || modelOk(i, s), pic = real ? null : heroPic(i, s);
+  // cât încă nu e gata eroul nou, rămâne pe stâncă cel dinainte, ca locul să nu fie gol nicio clipă
+  if (three && !real && !pic) { if (LASTH && LASTH !== cv && cv.sig !== LASTH) { cv.width = LASTH.width; cv.height = LASTH.height; cv.getContext('2d').drawImage(LASTH, 0, 0); cv.sig = LASTH; } return; } LASTH = cv;
   const sig = [i, s, !!pic, cv.clientWidth, cv.clientHeight].join(); if (!real && cv.sig === sig) return; cv.sig = real ? '' : sig; const [c, w, H] = fit(cv), z = heroZ(w, H), st = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2, H - FEET * z); c.scale(z, z); c.imageSmoothingQuality = 'high';
   if (real && three) { D3.begin(); const q = D3.add(Math.min(z * dpr, PHOTO.has(look.fit) ? 11 : 4.1), PHOTO.has(look.fit) ? 0 : .35, 1, () => D3.man(look, st)); if (q) q.low = true; D3.end(); if (q) stand(c, `${i}|${s}`, k => D3.put(k, q, 0, 0)); } else if (pic) stand(c, `${i}|${s}|p`, k => drawPic(k, pic)); else if (!three) { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, st); }
 }
@@ -518,7 +521,7 @@ function scene(force) {
 window.LOBBY = true; if (window.ResizeObserver) { const o = new ResizeObserver(() => { if (mode === 'menu') scene(); }); for (const q of [$('heroes'), document.querySelector('.deck'), document.querySelector('.wrap'), $('menu')]) o.observe(q); }
 function thumbs() { for (let j = 0; j < 6; j++) { const [c, w, h] = fit($('m' + j).firstChild); c.clearRect(0, 0, w, h); VISTA.poster(c, w, h, wd * 6 + j); } }
 for (let j = 0; j < 6; j++) $('m' + j).onclick = () => { save.map = wd * 6 + j; store(); drawMenu(); menuArt(); };
-function choose(i) { const was = heroNow(), dir = Math.sign(i - was); i = (i + HEROES.length) % HEROES.length; if (pickP && save.duo && !online()) save.hero2 = i; else save.hero = i; store(); NET.acc = 9; drawMenu(); center(dir); }
+function choose(i) { i = (i + HEROES.length) % HEROES.length; if (pickP && save.duo && !online()) save.hero2 = i; else save.hero = i; store(); NET.acc = 9; drawMenu(); center(); }
 { let x0 = null, y0 = 0; const s = $('heroes'); s.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; }); addEventListener('pointerup', e => { if (x0 === null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null; if (mode === 'menu' && Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.3) choose(heroNow() + (dx < 0 ? 1 : -1)); }); addEventListener('pointercancel', () => x0 = null); }
 $('hprev').onclick = () => choose(heroNow() - 1); $('hnext').onclick = () => choose(heroNow() + 1); $('bfriends').onclick = () => { wake(); friendsPanel(); }; $('wprev').onclick = () => { wd--; drawMenu(); thumbs(); }; $('wnext').onclick = () => { wd++; drawMenu(); thumbs(); }; DIFF.forEach((_, i) => $('d' + i).onclick = () => { save.diff = i; store(); drawMenu(); });
 $('bmusic').onclick = () => { if (save.music && !save.mute) save.music = false; else { save.music = true; save.mute = false; } store(); drawMusic(); }; for (const k of ['click', 'touchend', 'keydown']) document.addEventListener(k, wake); // iPhone-ul pornește sunetul doar la o atingere
