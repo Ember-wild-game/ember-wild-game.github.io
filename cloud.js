@@ -8,13 +8,13 @@ const keepAcc = () => { try { acc ? localStorage.setItem(ACC, JSON.stringify(acc
 const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {}, whole = (v, m) => clamp(Math.floor(+v) || 0, 0, m);
 // doar progresul, verificat; setările de sunet rămân ale fiecărui telefon
 function progress(d) {
-  d = plain(d); const r = { coins: whole(d.coins, 1e6), up: {}, open: whole(d.open, MAPS.length - 1), done: {}, hero: whole(d.hero, HEROES.length - 1), map: whole(d.map, MAPS.length - 1), bags: {}, skins: {} };
+  d = plain(d); const r = { coins: whole(d.coins, 1e6), up: {}, open: whole(d.open, MAPS.length - 1), done: {}, hero: whole(d.hero, HEROES.length - 1), map: whole(d.map, MAPS.length - 1), bags: {}, skins: {}, day: dayIn(d.day) };
   for (const [k] of UPS) r.up[k] = whole(plain(d.up)[k], 10); MAPS.forEach((_, i) => { const t = +plain(d.done)[i]; if (t > 0) r.done[i] = Math.round(t); });
   for (const { id } of HEROES) { const b = plain(d.bags)[id], w = plain(d.skins)[id]; if (b) r.bags[id] = bagIn(b); if (w && typeof w === 'object') { const own = [...new Set([0, ...(Array.isArray(w.own) ? w.own : []).filter(i => SKINS[i]).map(Number)])].sort((a, b) => a - b); r.skins[id] = { own, on: own.includes(w.on) ? w.on : 0 }; } } return r;
 }
 // două salvări diferite: se păstrează tot ce e mai bun din amândouă
 function blend(a, b) {
-  const r = progress(a); b = progress(b); r.coins = Math.max(r.coins, b.coins); r.open = Math.max(r.open, b.open); for (const k in r.up) r.up[k] = Math.max(r.up[k], b.up[k]); for (const k in b.done) r.done[k] = Math.min(r.done[k] || 1e9, b.done[k]);
+  const r = progress(a); b = progress(b); r.day = dayBlend(r.day, b.day); r.coins = Math.max(r.coins, b.coins); r.open = Math.max(r.open, b.open); for (const k in r.up) r.up[k] = Math.max(r.up[k], b.up[k]); for (const k in b.done) r.done[k] = Math.min(r.done[k] || 1e9, b.done[k]);
   for (const k in b.bags) r.bags[k] = r.bags[k] ? r.bags[k].map((v, i) => Math.max(v, b.bags[k][i])) : b.bags[k]; for (const k in b.skins) r.skins[k] = r.skins[k] ? { own: [...new Set([...r.skins[k].own, ...b.skins[k].own])].sort((x, y) => x - y), on: r.skins[k].on } : b.skins[k]; return r;
 }
 function apply(d) { save = { ...save, ...progress(d) }; store(); wd = Math.min(save.map, save.open) / 6 | 0; HEROES.forEach(h => { h.warm = false; }); drawMenu(); menuArt(); center(); }

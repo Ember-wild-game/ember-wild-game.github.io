@@ -47,7 +47,7 @@ function netInput(p) {
 const FK = Object.keys(FOES), SK = Object.keys(SHOT), CODE = { play: 0, pause: 1, over: 2 };
 function snapshot() {
   const P = G.ps, D = o => Math.min(...P.map(p => dist(o, p))), byD = a => a.map(o => [D(o), o]).sort((x, y) => x[0] - y[0]);
-  const s = { n: NET.run, m: G.mi, d: save.diff, t: G.won ? 3 : CODE[mode] ?? 0, g: G.got, o: G.loot.filter(o => o.open).map(o => o.id), c: G.coins, u: G.upOpen ? 2 : G.key ? 1 : 0, w: G.pow ? 1 : 0, C: carOut(), k: G.kills, e: R1(G.t),
+  const s = { n: NET.run, m: G.mi, d: save.diff, t: G.won ? 3 : CODE[mode] ?? 0, g: G.got, o: G.loot.filter(o => o.open).map(o => o.id), c: G.coins, R: G.loot.filter(o => o.k === 'chest').map(o => o.ra || 0).join(''), u: G.upOpen ? 2 : G.key ? 1 : 0, w: G.pow ? 1 : 0, C: carOut(), k: G.kills, e: R1(G.t),
     P: P.map(p => [p.peer || NET.me, p.hero, R1(p.x), R1(p.y), Math.ceil(p.hp), p.max, (p.up ? 1 : 0) | (p.mv ? 2 : 0) | (p.down ? 4 : 0) | (p.rage > 0 ? 8 : 0) | (p.van > 0 ? 16 : 0) | (p.shield > 0 ? 32 : 0) | (p.song > 0 ? 64 : 0) | (p.inv > 0 ? 128 : 0) | (p.sharp > 0 ? 256 : 0) | (p.iron > 0 ? 512 : 0) | (p.regen > 0 ? 1024 : 0) | (p.lamp ? 2048 : 0), p.face, R1(p.atk * 9), R1(p.sp * 10), R1((p.spm || 1) * 10), R1(p.dcd * 10), R1(p.rev * 10), p.bag.join(''), p.skin, R1(p.bp * 10), p.item + 1 + (p.used ? 20 : 0)]),
     B: G.boss ? [R1(G.boss.x), R1(G.boss.y), R1(G.boss.hp / G.boss.max * 1000), G.boss.st === 'dive' ? 1 : 0, G.boss.wind ? 1 : 0, G.boss.mv ? 1 : 0, G.boss.face] : 0,
     A: G.pals.map(o => [o.id, o.k === 'wolf' ? 1 : 0, R1(o.x), R1(o.y), o.face, o.mv ? 1 : 0]),
@@ -73,7 +73,7 @@ function receive(d) {
   G.me = G.ps.find(p => p.peer === NET.me); G.p = G.me; G.h = G.me.h;
   const got = Array.isArray(s.g) ? s.g.map(v => v | 0).filter(v => v >= 0 && v < 3) : []; if (got.length > G.got.length) { SFX.apple(); G.got = got; for (const o of G.loot) if (o.k === 'apple' && got.includes(o.i)) bits(o.x, o.y, '#ffcf4a', 24); if (got.length === 3 && !G.gateOpen) openGate(); else if (got.length < 3) say(`Golden apple ${got.length} of 3`, 2); }
   carIn(s.C, fresh); if (s.u === 1 && !G.key) takeKey(G.loot.find(o => o.key) || G.me); if (s.u === 2 && !G.upOpen) openStairs(); if (s.w === 1 && !G.pow) takePow(G.loot.find(o => o.pow) || G.me, fresh);
-  const c = clamp(N(s.c), 0, 1e5); if (c > G.coins) { save.coins += c - G.coins; G.coins = c; SFX.coin(); } G.kills = s.k | 0; const open = Array.isArray(s.o) ? s.o : [];
+  const c = clamp(N(s.c), 0, 1e5); if (c > G.coins) { save.coins += c - G.coins; G.coins = c; SFX.coin(); } G.kills = s.k | 0; if (typeof s.R === 'string' && s.R !== G.Rs) { G.Rs = s.R; let j = 0; for (const o of G.loot) if (o.k === 'chest') o.ra = clamp(s.R[j++] | 0, 0, RAR.length - 1); } const open = Array.isArray(s.o) ? s.o : [];
   // dușmanii: apar, se mișcă, dispar
   const F = new Map(G.foes.map(f => [f.id, f])); G.foes = A('F').filter(q => FK[q[1]]).map(q => { let f = F.get(q[0]); const X = N(q[2]), Y = N(q[3]), fl = q[5] | 0, hp = clamp(N(q[4]), 0, 100); if (f) F.delete(q[0]); else { f = foe(FK[q[1]], X, Y, true); G.foes.pop(); f.id = q[0]; f.max = 100; f.hp = hp; }
     if (hp < f.hp) { num(f.x, f.y, R1((f.hp - hp) / 100 * FOES[f.k].hp * G.D[1] * G.tough), '#fff'); bits(f.x, f.y, '#fff3df', 4); f.hurt = .12; SFX.hit(); } if (f.wind && !(fl & 1)) f.atk = 1; Object.assign(f, { tx: X, ty: Y, hp, wind: fl & 1, mv: !!(fl & 2), stun: fl & 4 ? 1 : 0, face: q[6] < 0 ? -1 : 1 }); return f; });
