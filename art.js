@@ -201,26 +201,3 @@ const MAPS = [
 
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
-// Peisajul din meniu și de pe cartonașele hărților
-function scene(c, w, h, i) {
-  const m = MAPS[i], B = m.b, r = rng(m.seed * 7), g = c.createLinearGradient(0, 0, 0, h * .8);
-  g.addColorStop(0, m.sky[0]); g.addColorStop(.6, m.sky[1]); g.addColorStop(1, m.sky[2]); c.fillStyle = hue(g); c.fillRect(0, 0, w, h);
-  const u = Math.min(w, h * 1.6) / 100, sx = w * .76, sy = h * .27;
-  glow(c, sx, sy, 46 * u, m.sun); glow(c, sx, sy, 20 * u, m.sun); ell(c, sx, sy, 6 * u, 6 * u, m.sun);
-  if (B !== 2) for (let k = 0; k < 24; k++) ell(c, r() * w, r() * h * .3, .22 * u, .22 * u, '#fff8');
-  for (let k = 0; k < 4; k++) { const x = r() * w, y = h * (.12 + r() * .28); for (let j = 0; j < 9; j++) { c.save(); c.translate(x + (j - 4) * 4.5 * u + r() * 4 * u, y + r() * 2 * u); c.scale(1, .28); glow(c, 0, 0, (6 + r() * 7) * u, m.sky[2]); c.restore(); } }
-  for (let L = 0; L < 3; L++) {
-    const by = h * (.52 + L * .13), amp = h * (.26 - L * .07), n = 4 + L * 2, pts = [];
-    for (let k = 0; k <= n * 2; k++) pts.push([k / (n * 2) * w * 1.1 - w * .05, by - (k % 2 ? amp * (.5 + r() * .6) : r() * amp * .15)]);
-    { const f = c.createLinearGradient(0, by - amp, 0, h); f.addColorStop(0, shift(m.ridge[L], 0, 1.12)); f.addColorStop(.55, m.ridge[L]); f.addColorStop(1, L < 2 ? m.sky[2] : shift(m.ridge[L], 0, .6)); c.fillStyle = f; } c.beginPath(); c.moveTo(-9, h); pts.forEach((p, k) => { if (L === 0) c.lineTo(p[0], p[1]); else { const q = pts[k - 1] || p; c.quadraticCurveTo(q[0], q[1], (q[0] + p[0]) / 2, (q[1] + p[1]) / 2); } }); c.lineTo(w + 9, by); c.lineTo(w + 9, h); c.fill();
-    { c.save(); c.clip(); const p = c.createPattern(TEX.ridge ||= tileArt('rock', ['#808080', '#5c5c5c', '#a4a4a4'], rng(6)), 'repeat'); p.setTransform(new DOMMatrix().scale(Math.max(.18, u / 9))); c.globalCompositeOperation = 'overlay'; c.globalAlpha = .55; c.fillStyle = p; c.fillRect(0, 0, w, h); c.restore(); }
-    if (L === 0) pts.forEach((p, k) => { if (k % 2) { const a = pts[k - 1], b = pts[k + 1] || p, s = .32; poly(c, [p, [p[0] + (b[0] - p[0]) * s, p[1] + (b[1] - p[1]) * s], [p[0] + u, p[1] + (b[1] - p[1]) * s * .7], [p[0] + (a[0] - p[0]) * s, p[1] + (a[1] - p[1]) * s]], B === 3 ? '#ff9d4a88' : '#ffffffa0'); } });
-    if (L === 1 && (B === 1 || B === 9 || B === 11 || B === 3)) { // cetatea
-      const x = w * .3, y = by - amp * .35, k = u * (B === 3 ? 1.15 : 1), f = m.ridge[2];
-      [[-15, 14, 7], [-6, 23, 8], [4, 18, 7], [12, 12, 6]].forEach(([a, H, W], j) => { c.fillStyle = hue(f); c.fillRect(x + a * k, y - H * k, W * k, (H + 30) * k); poly(c, [[x + (a - 1) * k, y - H * k], [x + (a + W / 2) * k, y - (H + 9) * k], [x + (a + W + 1) * k, y - H * k]], f); box(c, x + (a + W / 2 - .7) * k, y - (H - 4) * k, 1.4 * k, 2.6 * k, k, '#ffcf6a'); });
-      c.fillStyle = hue(f); c.fillRect(x - 15 * k, y - 8 * k, 32 * k, 40 * k);
-    }
-  }
-  const k = u / 5.2; for (let j = 0; j < 14; j++) { const x = (j + r() * .8) / 13 * w; if (Math.abs(x - w * .5) < w * .16) continue; c.save(); c.translate(x, h * (.84 + r() * .1)); c.scale(k * 1.1, k * 1.1); if (B === 1 || B === 11) { box(c, -5, -20 - j % 3 * 6, 10, 34, 3, '#4a3340'); box(c, -10, -14, 20, 5, 2, '#4a3340'); } else c.drawImage(propArt(i, j % 3, k > 1.2 ? 2.6 : 1), -58, -105, 116, 120); c.restore(); }
-  const e = c.createLinearGradient(0, h * .8, 0, h); e.addColorStop(0, m.ridge[2] + '00'); e.addColorStop(1, m.ridge[2]); c.fillStyle = hue(e); c.fillRect(0, h * .8, w, h * .2);
-}

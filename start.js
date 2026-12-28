@@ -5,7 +5,7 @@ for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(
   const s = $('start'), bar = $('startbar'), nap = (ms = 0) => new Promise(r => requestAnimationFrame(() => setTimeout(r, ms)));
   window.booting = true; const box = $('heroes'), L = HEROES.filter((h, i) => { const q = $('h' + i); return q.offsetLeft < box.scrollLeft + box.clientWidth && q.offsetLeft + q.clientWidth > box.scrollLeft; });
   for (let i = 0; i < L.length; i++) { bar.style.width = 30 + 65 * i / L.length + '%'; await nap(); try { D3.on() && D3.warm([() => D3.man(lookOf(HEROES.indexOf(L[i])), { t: 1, mv: false, up: false, atk: 0 })]); L[i].warm = true; } catch (e) { console.warn('start', e); } }
-  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1000))]); bar.style.width = '100%'; await nap(Math.max(0, 900 - performance.now())); // numele studioului se vede măcar o clipă
+  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1000))]); await Promise.race([VISTA.load(), new Promise(r => setTimeout(r, 1500))]); bar.style.width = '100%'; await nap(Math.max(0, 900 - performance.now())); // numele studioului se vede măcar o clipă
   wake(); try { MX ??= mixer(AC); } catch { } await nap(); window.booting = false; music(1); await nap(); // unde e voie, muzica pornește singură; pe iPhone, la prima atingere
   try { await enter(); } catch (e) { console.warn('enter', e); } s.hidden = true;
   // harta aleasă se pregătește în spate, pe bucăți mici, cât te uiți la meniu; Play face singur ce a mai rămas

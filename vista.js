@@ -1,7 +1,7 @@
 // Peisajul viu din meniu. Întâi se calculează o singură dată munții, copacii și cetatea (bucată cu bucată, ca să nu sacadeze),
 // apoi la fiecare cadru se mișcă ieftin ce e viu: norii, apa cu oglindirea, ceața, razele, păsările, zăpada sau scânteile.
 const VISTA = (() => {
-  const cv2 = document.createElement('canvas'); cv2.id = 'live'; let gl = null, tried = false, dead = false, pb, pl, ub, ul, cur = null, job = null, w = 0, h = 0, q = 1, slow = 0, lastT = 0, seen = false; const small = {}, queue = [];
+  const cv2 = document.createElement('canvas'); cv2.id = 'live'; let gl = null, tried = false, dead = false, pb, pl, ub, ul, cur = null, job = null, w = 0, h = 0, q = 1, slow = 0, lastT = 0, seen = false; const pics = {};
   // munți (înălțime, linia zăpezii), copaci (desime, fel: 0 brad, 1 rotund, 2 cristal), cetate, vulcan, dune, nori, stele, iarbă vie
   const B = [
     { a: 820, sn: 560, d: .8, k: 0, tr: '#24482a', c: .5 }, { a: 760, sn: 640, d: .42, k: 0, tr: '#33283a', cas: 1, c: .62, st: 1 }, { a: 1000, sn: 60, d: .55, k: 0, tr: '#3b5a5c', c: .42 }, { a: 520, sn: 9e3, d: .12, k: 0, tr: '#2a1614', vol: 1, c: .7, st: .5 },
@@ -118,6 +118,15 @@ void main(){
     for (const p of [pb, pl]) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.warn('peisaj:', gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join(' ') || gl.getProgramInfoLog(p)); dead = true; return false; }
     const loc = p => new Proxy({}, { get: (o, k) => o[k] ??= gl.getUniformLocation(p, k) }); ub = loc(pb); ul = loc(pl); return gl.ready = true;
   }
+  // afișul hărții: se vede din prima clipă, exact în același cadru cu peisajul viu, care apoi apare peste el
+  const pic = (mi, k) => { const id = k + mi; if (!pics[id] && window.POSTERS_OK) { const i = pics[id] = new Image(); i.src = 'data:image/webp;base64,' + POSTERS[k][mi]; i.done = i.decode().then(() => { i.ok = true; menuArt(); }, () => { }); } return pics[id]; };
+  const kind = (w, z) => w / z > 1.8 ? 'w' : 'n';
+  function poster(c, w, h, mi, z = h) {
+    const i = pic(mi, kind(w, z)); if (!i?.ok) return false; const k = Math.max(z / i.height, w / i.width), W = i.width * k, x = (w - W) / 2, H = i.height * k, y = (z - H) * .66; c.drawImage(i, x, y, W, H);
+    if (h > z) { c.save(); c.translate(0, 2 * z); c.scale(1, -1); c.drawImage(i, x, y, W, H); c.restore(); c.fillStyle = '#0a0608aa'; c.fillRect(0, z, w, h - z); const g = c.createLinearGradient(0, z * .56, 0, z * .88); g.addColorStop(0, '#0000'); g.addColorStop(1, '#0003'); c.fillStyle = g; c.fillRect(0, z * .56, w, z * .44); } return true;
+  }
+  const back = (c, w, h) => { if (!poster(c, w, h, save.map, h * deckTop())) { c.fillStyle = MAPS[save.map].sky[1]; c.fillRect(0, 0, w, h); } };
+  const load = () => { const M = $('menu'), L = [pic(save.map, kind(M.clientWidth, M.clientHeight * deckTop()))]; for (let j = 0; j < 6; j++) L.push(pic((save.map / 6 | 0) * 6 + j, 'w')); return Promise.all(L.map(i => i?.done)); };
   const deckTop = () => { const m = $('menu'), d = document.querySelector('.deck'), H = m.clientHeight || 1; return Math.max(H * .34, Math.min(H, d.getBoundingClientRect().top + m.scrollTop)) / H; };
   function target(W, H, n = 2) { const T = [0, 1].slice(0, n).map(() => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x; }), F = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, F); T.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers(T.map((x, i) => gl.COLOR_ATTACHMENT0 + i)); return { T, F, W, H }; }
   const drop = s => { if (s) { s.T.forEach(x => gl.deleteTexture(x)); gl.deleteFramebuffer(s.F); } };
@@ -135,23 +144,21 @@ void main(){
   }
   function live(t, k, F, W, H, time, par, dark) {
     const b = k.b; gl.useProgram(pl); gl.bindFramebuffer(gl.FRAMEBUFFER, F); gl.viewport(0, 0, W, H); common(ul, k); const s = H / k.H; gl.uniform4f(ul.view, W, k.view[1] * s, k.view[2] * s, 0); gl.uniform2f(ul.px, W, H); gl.uniform1f(ul.t, time); gl.uniform1f(ul.par, par); gl.uniform3fv(ul.cw, k.liq); gl.uniform3fv(ul.ge, k.ge);
-    gl.uniform4f(ul.E, b.c, b.st || 0, k.amb, k.lava); gl.uniform4f(ul.E2, [0, 1, 6, 9, 10, 7, 4].includes(MAPS[k.mi].b) ? 1 : 0, MAPS[k.mi].b === 2 && k.mi > 11 ? 1 : 0, k.lava ? .35 : b.isl || b.dune ? .3 : .8, dark); [0, 1].forEach(i => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.T[i]); }); gl.uniform1i(ul.A, 0); gl.uniform1i(ul.D, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform4f(ul.E, b.c, b.st || 0, k.amb, k.lava); gl.uniform4f(ul.E2, !k.calm && [0, 1, 6, 9, 10, 7, 4].includes(MAPS[k.mi].b) ? 1 : 0, MAPS[k.mi].b === 2 && k.mi > 11 ? 1 : 0, k.lava ? .35 : b.isl || b.dune ? .3 : .8, dark); [0, 1].forEach(i => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.T[i]); }); gl.uniform1i(ul.A, 0); gl.uniform1i(ul.D, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  cv2.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; cv2.style.opacity = 0; seen = false; job = cur = null; queue.length = 0; menuArt(); }); cv2.addEventListener('webglcontextrestored', () => { dead = tried = false; });
-  const clock = () => calm ? 40 : performance.now() / 1000 + 40;
-  let par = 0;
-  function frame3() {
+  cv2.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; cv2.style.opacity = 0; seen = false; job = cur = null; menuArt(); }); cv2.addEventListener('webglcontextrestored', () => { dead = tried = false; });
+  let t0 = 0; const clock = () => calm ? 40 : (performance.now() - (t0 ||= performance.now())) / 1000 + 40;
+  let par = 0; try { window.POSTERS_OK = !!POSTERS; } catch { }
+  function frame3(only) {
     if (!tried) init(); if (!gl || dead || !ready()) return; const M = $('menu'), CW = M.clientWidth, CH = M.clientHeight; if (!CW || !CH) return;
-    const now = performance.now(), dt = now - lastT; lastT = now; if (cur && !job && dt < 400) { slow += dt > 48 ? 1 : -slow * .06; if (slow > 12 && q > .4) { q *= .72; slow = 0; } }
+    const now = performance.now(), dt = now - lastT; if (!only) lastT = now; if (cur && !only && !job && dt < 400) { slow += dt > 48 ? 1 : -slow * .06; if (slow > 12 && q > .4) { q *= .72; slow = 0; } }
     const r = Math.min(devicePixelRatio || 1, 1.6, Math.sqrt(1.7e6 / (CW * CH))), W = Math.round(CW * r), H = Math.round(CH * r), top = deckTop(), key = [save.map, W, H, Math.round(top * 60)].join();
-    if (key !== (job || cur)?.key) { if (job) drop(job.t); const k = look(save.map, W, H, top); k.key = key; k.t = target(W, H); k.y = Math.max(0, Math.floor(H * (1 - top) - H * .02)); k.n = 0; job = k; gl.bindFramebuffer(gl.FRAMEBUFFER, k.t.F); gl.clearColor(0, 0, 1, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-    if (job) { const N = 7, R = 8, k = job, hh = Math.ceil((H - k.y) / R), ww = Math.ceil(W / N); for (let i = 0; i < 1 && k.n < N * R; i++, k.n++) bake(k.t, k, (k.n % N) * ww, k.y + (k.n / N | 0) * hh, ww, hh); if (k.n >= N * R) { if (cur && seen && cv2.width > 1) { paint(); const b = $('back'), c = b.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cv2, 0, 0, b.width, b.height); cv2.style.transition = 'none'; cv2.style.opacity = 0; void cv2.offsetWidth; } if (cur) drop(cur.t); cur = k; job = null; cv2.style.transition = 'opacity .7s'; seen = true; cv2.style.opacity = 1; thumbs(); } }
-    else if (queue.length) card(queue.shift());
-    if (cur) paint();
+    if (key !== (job || cur)?.key) { if (job) drop(job.t); const k = look(save.map, W, H, top); k.key = key; k.t = target(W, H); k.y = Math.max(0, Math.floor(H * (1 - top) - H * .02)); k.n = 0; job = k; if (seen) { cv2.style.transition = 'opacity .25s'; cv2.style.opacity = 0; } gl.bindFramebuffer(gl.FRAMEBUFFER, k.t.F); gl.clearColor(0, 0, 1, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (job) { const N = 7, R = 8, k = job, hh = Math.ceil((H - k.y) / R), ww = Math.ceil(W / N); for (let i = 0; i < 1 && k.n < N * R; i++, k.n++) bake(k.t, k, (k.n % N) * ww, k.y + (k.n / N | 0) * hh, ww, hh); if (k.n >= N * R) { if (cur) drop(cur.t); cur = k; job = null; seen = true; cv2.style.transition = 'opacity .6s'; cv2.style.opacity = 1; } }
+    if (cur && !only) paint();
   }
   function paint() { const W = Math.round(cur.W * q), H = Math.round(cur.H * q); if (cv2.width !== W || cv2.height !== H) { cv2.width = W; cv2.height = H; } const S = $('heroes'), p = S.scrollWidth > S.clientWidth ? S.scrollLeft / (S.scrollWidth - S.clientWidth) - .5 : 0; par += ((calm ? 0 : p * .07) - par) * .12; live(cur.t, cur, null, W, H, clock(), par, 1); }
-  // aceeași lume, mică, pentru cartonașul hărții
-  function still(mi, W, H) { const k = look(mi, W, H, 1); k.view[1] = H * .27; const t = target(W, H), o = target(W, H, 1); bake(t, k, 0, 0, W, H); live(t, k, o.F, W, H, 40, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, o.F); gl.readBuffer(gl.COLOR_ATTACHMENT0); const d = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); drop(t); drop(o); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), I = x.createImageData(W, H); for (let y = 0; y < H; y++) I.data.set(d.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); for (let i = 3; i < I.data.length; i += 4) I.data[i] = 255; x.putImageData(I, 0, 0); return c; }
-  function card(mi) { small[mi] = still(mi, 420, 150); thumbs(); }
-  return { frame: frame3, still, on: () => !!gl && !dead, get ready() { return seen; }, get busy() { return !!job || queue.length > 0; }, card(c, w, h, mi) { const s = small[mi]; if (!s) { if (gl && !dead && !queue.includes(mi)) queue.push(mi); return false; } const k = Math.max(w / s.width, h / s.height); c.drawImage(s, (w - s.width * k) / 2, (h - s.height * k) / 2, s.width * k, s.height * k); return true; }, off() { if (gl) cv2.width = cv2.height = 1; }, get state() { return { job: job?.n, cur: cur?.key, q, dead }; } };
+  // un cadru oprit; din el se fac afișele din posters.js
+  function still(mi, W, H) { const k = look(mi, W, H, 1); k.amb = 0; k.calm = true; const t = target(W, H), o = target(W, H, 1); bake(t, k, 0, 0, W, H); live(t, k, o.F, W, H, 40, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, o.F); gl.readBuffer(gl.COLOR_ATTACHMENT0); const d = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); drop(t); drop(o); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), I = x.createImageData(W, H); for (let y = 0; y < H; y++) I.data.set(d.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); for (let i = 3; i < I.data.length; i += 4) I.data[i] = 255; x.putImageData(I, 0, 0); return c; }
+  return { frame: frame3, still, on: () => !!gl && !dead, get ready() { return seen; }, get busy() { return !!job; }, poster, back, load, off() { if (gl) cv2.width = cv2.height = 1; }, get state() { return { job: job?.n, cur: cur?.key, q, dead }; } };
 })();
