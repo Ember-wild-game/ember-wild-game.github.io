@@ -52,7 +52,7 @@ function drawStore() {
 // un erou într-o ținută, pe o pânză din magazin
 function skinPic(cv, s, yaw, still) {
   const pic = heroPic(SHOP.hero, s), real = !still && (!D3.on() || modelOk(SHOP.hero, s)); if (!real && !pic) return false;
-  const [c, w, h] = fit(cv), z = Math.min(w / 50, h / 78), look = lookOf(SHOP.hero, s), st = { t: calm ? 1 : performance.now() / 1000, mv: false, up: false, atk: 0 }; if (!w) return false; let q = null; if (D3.on() && real) { D3.begin(); q = D3.add(Math.min(z * dpr, 4.1), yaw, 1, () => D3.man(look, st)); D3.end(); } c.clearRect(0, 0, w, h); c.translate(w / 2 - z, h - 8 * z / 1.6); c.scale(z, z); if (q) D3.put(c, q, 0, 0); else if (pic) drawPic(c, pic); else human(c, look, st); return true;
+  const [c, w, h] = fit(cv), z = Math.min(w / 50, h / 78), look = lookOf(SHOP.hero, s), st = { t: calm ? 1 : performance.now() / 1000, mv: false, up: false, atk: 0 }; if (!w) return false; let q = null; if (D3.on() && real) { D3.begin(); q = D3.add(Math.min(z * dpr, PHOTO.has(look.fit) ? 11 : 4.1), yaw, 1, () => D3.man(look, st)); D3.end(); } c.clearRect(0, 0, w, h); c.translate(w / 2 - z, h - 8 * z / 1.6); c.scale(z, z); if (q) D3.put(c, q, 0, 0); else if (pic) drawPic(c, pic); else human(c, look, st); return true;
 }
 // câte o ținută pe cadru, ca fereastra să nu înghețe cât se fac modelele
 function storeFrame() { if (!SHOP.up) return false; if ($('veil').hidden || !$('sbig')) { SHOP.up = false; $('shop').className = ''; return false; } SHOP.todo = SHOP.todo.filter(i => !skinPic($('sk' + i).firstChild, i, .35, true)); skinPic($('sbig'), SHOP.pick, calm ? .35 : performance.now() / 1000 * .9); return true; }
