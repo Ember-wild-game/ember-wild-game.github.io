@@ -474,8 +474,8 @@ function toMenu() { shutBag(); shutMap(); release(); document.body.classList.rem
 const fit = (cv, r = Math.min(2, devicePixelRatio || 1)) => { const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * r)) cv.width = Math.round(w * r); if (cv.height !== Math.round(h * r)) cv.height = Math.round(h * r); const c = cv.getContext('2d'); c.setTransform(r, 0, 0, r, 0, 0); return [c, w, h]; };
 $('heroes').innerHTML = HEROES.map((h, i) => `<button id="h${i}" aria-label="${h.name}"><canvas></canvas></button>`).join('');
 $('maps').innerHTML = [0, 1, 2, 3, 4, 5].map(i => `<button id="m${i}"><canvas></canvas><span><b></b><small></small></span></button>`).join(''); let wd = 0; // lumea afișată
-// eroul nou intră din partea săgeții; vecinii lui se încarcă din timp, ca următorul să apară pe loc
-const center = dir => { const i = heroNow(), n = HEROES.length, b = $('h' + i); for (const j of [i, (i + 1) % n, (i + n - 1) % n]) PHOTO.load(HEROES[j].look.fit); if (dir && !calm && b.animate) { b.getAnimations?.().forEach(a => a.cancel()); b.animate([{ opacity: 0, transform: `translateX(${dir * 38}%)` }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' }); } };
+// eroul nou apare pe loc, cu tălpile pe stâncă; vecinii lui se încarcă din timp, ca următorul să apară pe loc
+const center = dir => { const i = heroNow(), n = HEROES.length, b = $('h' + i); for (const j of [i, (i + 1) % n, (i + n - 1) % n]) PHOTO.load(HEROES[j].look.fit); if (dir && !calm && b.animate) { b.getAnimations?.().forEach(a => a.cancel()); b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }); } };
 $('diff').innerHTML = DIFF.map((d, i) => `<button id="d${i}">${d[0]}</button>`).join('');
 const drawMusic = () => { const on = save.music && !save.mute; $('bmusic').setAttribute('aria-pressed', on); $('bmusic').setAttribute('aria-label', on ? 'Turn music off' : 'Turn music on'); };
 function drawMenu() {
@@ -488,11 +488,25 @@ function drawMenu() {
 }
 // în meniu se vede un singur erou, cel ales, în picioare pe stânca din fotografie (vista.js); până i se încarcă poza ține locul foaia gata făcută pics/s*.webp
 const heroZ = (w, h) => Math.min(w / 56, h / 82), FEET = 14.5; // mărimea eroului și cât stă deasupra marginii de jos
+// tălpile: se citește o dată, pentru fiecare erou, unde atinge fiecare gheată (sau toiagul) stânca; acolo vine umbra de contact
+const SOLES = new Map();
+function soles(key, draw) {
+  let o = SOLES.get(key); if (o) return o; const S = 5, W = 60 * S, H = 16 * S, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const k = cv.getContext('2d', { willReadFrequently: true }); k.setTransform(S, 0, 0, S, W / 2, 11 * S); k.imageSmoothingQuality = 'high'; draw(k);
+  const d = k.getImageData(0, 0, W, H).data, low = []; for (let x = 0; x < W; x++) { low[x] = -99; for (let y = H - 1; y >= 0; y--) if (d[(y * W + x) * 4 + 3] > 150) { low[x] = (y + 1) / S - 11; break; } }
+  const max = Math.max(...low); if (max < -8) return { dy: 0, pts: [] }; // încă nu s-a desenat nimic
+  // bucăți legate de margine de jos, fără salturi; tivul rochiei și poalele stau prea sus ca să atingă
+  const segs = []; let q = null; for (let x = 0; x < W; x++) { if (low[x] < max - 6) { q = null; continue; } if (!q || Math.abs(low[x] - low[x - 1]) > .9) segs.push(q = []); q.push([(x + .5 - W / 2) / S, low[x]]); }
+  const pts = segs.flatMap(L => { const m = Math.max(...L.map(p => p[1])); return L.filter(p => p[1] > m - 2.4); });
+  o = { dy: 1.2 - max, pts }; const layer = f => { const v = document.createElement('canvas'), s = 10; v.width = 60 * s; v.height = 20 * s; const c = v.getContext('2d'); c.setTransform(s, 0, 0, s, 30 * s, 11 * s); f(c); return v; };
+  o.shade = layer(c => { const dab = (x, y, rx, ry, a) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(12,9,6,${a})`); g.addColorStop(.5, `rgba(12,9,6,${a * .5})`); g.addColorStop(1, 'rgba(12,9,6,0)'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); };
+    pts.forEach(([x, y], n) => { if (n % 3) return; if (n % 15 === 0) dab(x + 2, y + .3, 6, 1.6, .3); dab(x + .4, y, 2.1, .95, .34); dab(x, y - .1, 1, .55, .7); }); });
+  if (SOLES.size > 40) SOLES.clear(); SOLES.set(key, o); return o;
+}
+function stand(c, key, draw) { const o = soles(key, draw); c.translate(0, o.dy); if (o.shade) c.drawImage(o.shade, -30, -11, 60, 20); draw(c); }
 function menuHeroes(now) {
   const t = calm ? 1 : now / 1000, three = D3.on(), i = heroNow(), cv = $('h' + i).firstChild; if (!cv.clientWidth) return; const s = wardrobe(i).on, look = lookOf(i), real = !three || modelOk(i, s), pic = real ? null : heroPic(i, s);
   const sig = [i, s, !!pic, cv.clientWidth, cv.clientHeight].join(); if (!real && cv.sig === sig) return; cv.sig = real ? '' : sig; const [c, w, H] = fit(cv), z = heroZ(w, H), st = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2, H - FEET * z); c.scale(z, z); c.imageSmoothingQuality = 'high';
-  { c.save(); c.scale(1, .2); const g = c.createRadialGradient(1, 0, 2, 1, 0, 17); g.addColorStop(0, '#0a0805b8'); g.addColorStop(.55, '#0a080570'); g.addColorStop(1, '#0a080500'); c.fillStyle = g; c.fillRect(-17, -18, 36, 36); c.restore(); } // umbra de pe stâncă
-  if (real && three) { D3.begin(); const q = D3.add(Math.min(z * dpr, PHOTO.has(look.fit) ? 11 : 4.1), calm ? .35 : Math.sin(t * .8) * .9, 1, () => D3.man(look, st)); if (q) q.low = true; D3.end(); D3.put(c, q, 0, 0); } else if (pic) drawPic(c, pic); else if (!three) { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, st); }
+  if (real && three) { D3.begin(); const q = D3.add(Math.min(z * dpr, PHOTO.has(look.fit) ? 11 : 4.1), PHOTO.has(look.fit) ? 0 : .35, 1, () => D3.man(look, st)); if (q) q.low = true; D3.end(); if (q) stand(c, `${i}|${s}`, k => D3.put(k, q, 0, 0)); } else if (pic) stand(c, `${i}|${s}|p`, k => drawPic(k, pic)); else if (!three) { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, st); }
 }
 function menuArt() { if (mode === 'menu') { scene(true); thumbs(); } }
 // scena ține de sus până la panou și se mută odată cu el; se redesenează numai când i se schimbă mărimea sau locul eroului

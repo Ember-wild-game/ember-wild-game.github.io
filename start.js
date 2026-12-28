@@ -10,14 +10,14 @@ for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(
   try { await enter(); } catch (e) { console.warn('enter', e); } s.hidden = true;
   setTimeout(fetchBoxes, 1500);
 })();
-// cam o secundă: numele urcă în colț, peisajul se așază, eroii sar pe rând, panoul urcă de jos
+// cam o secundă: numele urcă în colț, peisajul se așază, eroul apare pe stâncă, panoul urcă de jos
 async function enter() {
   const s = $('start'), out = { duration: 450, easing: 'ease-out', fill: 'forwards' }; s.classList.add('go'); if (calm || !s.animate) return s.animate?.([{ opacity: 1 }, { opacity: 0 }], out).finished;
   const logo = s.querySelector('b'), h1 = document.querySelector('h1'), a = logo.getBoundingClientRect(), b = h1.getBoundingClientRect(), k = parseFloat(getComputedStyle(h1).fontSize) / parseFloat(getComputedStyle(logo).fontSize);
   const up = (el, from, delay, duration = 520, easing = 'cubic-bezier(.2,.9,.3,1.25)') => el && el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { delay, duration, easing, fill: 'backwards' });
   s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 560, delay: 90, easing: 'ease-in-out', fill: 'both', pseudoElement: '::before' }); h1.style.visibility = 'hidden';
   $('back').animate([{ transform: 'scale(1.16)' }, { transform: 'none' }], { duration: 1050, easing: 'cubic-bezier(.2,.7,.2,1)' });
-  document.querySelectorAll('header>:not(h1)').forEach((q, i) => up(q, 'translateY(-26px)', 460 + i * 45, 380, 'ease-out')); up($('heroes'), 'translateY(70px) scale(.8)', 260);
+  document.querySelectorAll('header>:not(h1)').forEach((q, i) => up(q, 'translateY(-26px)', 460 + i * 45, 380, 'ease-out')); up($('heroes'), 'none', 200, 300, 'ease-out');
   for (const i of ['hprev', 'hnext']) up($(i), 'scale(.4)', 640, 340, 'ease-out'); up(document.querySelector('.deck'), 'translateY(130px)', 300, 620, 'cubic-bezier(.2,.8,.2,1)');
   await logo.animate([{ transform: 'none' }, { transform: 'scale(1.07)', offset: .2 }, { transform: `translate(${b.left - a.left}px,${b.top + b.height / 2 - a.top - a.height * k / 2}px) scale(${k})` }], { duration: 760, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'forwards' }).finished; h1.style.visibility = '';
 }
