@@ -486,15 +486,22 @@ function drawMenu() {
   $('wname').textContent = `World ${wd + 1}: ${WORLDS[wd]}`; $('wprev').disabled = !wd; $('wnext').disabled = wd === WORLDS.length - 1;
   drawBadges(); for (let j = 0; j < 6; j++) { const i = wd * 6 + j, m = MAPS[i], b = $('m' + j), d = save.done[i]; b.disabled = i > save.open; b.setAttribute('aria-pressed', i === save.map); b.querySelector('b').textContent = m.name; b.querySelector('small').textContent = i > save.open ? 'Locked' : d ? `Best ${d / 60 | 0}:${String(d % 60).padStart(2, '0')}` : BOSSES[m.boss].name; }
 }
-// în meniu se vede un singur erou, cel ales, pe bucata lui de pământ (pics/slab.webp); până i se încarcă poza ține locul foaia gata făcută pics/s*.webp
-let SLAB = null; const slabReady = picFile('slab').then(b => SLAB = b, () => { });
+// în meniu se vede un singur erou, cel ales, în picioare pe stânca din fotografie (vista.js); până i se încarcă poza ține locul foaia gata făcută pics/s*.webp
+const heroZ = (w, h) => Math.min(w / 56, h / 82), FEET = 14.5; // mărimea eroului și cât stă deasupra marginii de jos
 function menuHeroes(now) {
   const t = calm ? 1 : now / 1000, three = D3.on(), i = heroNow(), cv = $('h' + i).firstChild; if (!cv.clientWidth) return; const s = wardrobe(i).on, look = lookOf(i), real = !three || modelOk(i, s), pic = real ? null : heroPic(i, s);
-  const sig = [i, s, !!pic, !!SLAB, cv.clientWidth, cv.clientHeight].join(); if (!real && cv.sig === sig) return; cv.sig = real ? '' : sig; const [c, w, H] = fit(cv), z = Math.min(w / 56, H / 82), st = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2, H - 14.5 * z); c.scale(z, z); c.imageSmoothingQuality = 'high';
-  if (SLAB) c.drawImage(SLAB, -27.5, -10.2, 55, 24.75);
+  const sig = [i, s, !!pic, cv.clientWidth, cv.clientHeight].join(); if (!real && cv.sig === sig) return; cv.sig = real ? '' : sig; const [c, w, H] = fit(cv), z = heroZ(w, H), st = { t: t + i, mv: false, up: false, atk: 0 }; c.clearRect(0, 0, w, H); c.translate(w / 2, H - FEET * z); c.scale(z, z); c.imageSmoothingQuality = 'high';
+  { c.save(); c.scale(1, .2); const g = c.createRadialGradient(1, 0, 2, 1, 0, 17); g.addColorStop(0, '#0a0805b8'); g.addColorStop(.55, '#0a080570'); g.addColorStop(1, '#0a080500'); c.fillStyle = g; c.fillRect(-17, -18, 36, 36); c.restore(); } // umbra de pe stâncă
   if (real && three) { D3.begin(); const q = D3.add(Math.min(z * dpr, PHOTO.has(look.fit) ? 11 : 4.1), calm ? .35 : Math.sin(t * .8) * .9, 1, () => D3.man(look, st)); if (q) q.low = true; D3.end(); D3.put(c, q, 0, 0); } else if (pic) drawPic(c, pic); else if (!three) { ell(c, 0, -1, 17, 4, 'rgba(10,5,15,.4)'); human(c, look, st); }
 }
-function menuArt() { if (mode !== 'menu') return; const [c, w, h] = fit($('back'), Math.min(3, devicePixelRatio || 1)); VISTA.back(c, w, h); thumbs(); }
+function menuArt() { if (mode === 'menu') { scene(true); thumbs(); } }
+// scena ține de sus până la panou și se mută odată cu el; se redesenează numai când i se schimbă mărimea sau locul eroului
+function scene(force) {
+  const M = $('menu').getBoundingClientRect(), D = document.querySelector('.deck').getBoundingClientRect(), H = $('heroes').getBoundingClientRect(), b = $('back'), top = M.top - $('menu').scrollTop; if (!H.width) return;
+  const ch = H.height, z = heroZ(H.width, ch), h = Math.ceil(D.top - top) + 6, x = H.left + H.width / 2 - M.left, y = H.bottom - top - FEET * z, sig = [M.width, h, x, y, z].map(v => Math.round(v * 2)).join(); if (!force && b.sig === sig) return; b.sig = sig;
+  b.style.height = h + 'px'; const [c, w] = fit(b, Math.min(3, devicePixelRatio || 1)); VISTA.back(c, w, h, x, y, z);
+}
+window.LOBBY = true; if (window.ResizeObserver) { const o = new ResizeObserver(() => { if (mode === 'menu') scene(); }); for (const q of [$('heroes'), document.querySelector('.deck'), document.querySelector('.wrap'), $('menu')]) o.observe(q); }
 function thumbs() { for (let j = 0; j < 6; j++) { const [c, w, h] = fit($('m' + j).firstChild); c.clearRect(0, 0, w, h); VISTA.poster(c, w, h, wd * 6 + j); } }
 for (let j = 0; j < 6; j++) $('m' + j).onclick = () => { save.map = wd * 6 + j; store(); drawMenu(); menuArt(); };
 function choose(i) { const was = heroNow(), dir = Math.sign(i - was); i = (i + HEROES.length) % HEROES.length; if (pickP && save.duo && !online()) save.hero2 = i; else save.hero = i; store(); NET.acc = 9; drawMenu(); center(dir); }

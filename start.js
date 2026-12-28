@@ -4,8 +4,8 @@ for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(
 (async () => {
   const s = $('start'), bar = $('startbar'), nap = (ms = 0) => new Promise(r => requestAnimationFrame(() => setTimeout(r, ms)));
   window.booting = true;
-  bar.style.width = '40%'; await nap(); try { const i = heroNow(); await Promise.race([PHOTO.load(HEROES[i].look.fit), nap(4000)]); D3.on() && D3.warm([() => D3.man(lookOf(i), { t: 1, mv: false, up: false, atk: 0 })]); } catch (e) { console.warn('start', e); } bar.style.width = '70%'; await Promise.race([slabReady, nap(2000)]); center();
-  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1000))]); await Promise.race([VISTA.load(), new Promise(r => setTimeout(r, 2500))]); bar.style.width = '100%'; await nap(Math.max(0, 900 - performance.now())); // numele studioului se vede măcar o clipă
+  bar.style.width = '40%'; await nap(); try { const i = heroNow(); await Promise.race([PHOTO.load(HEROES[i].look.fit), nap(4000)]); D3.on() && D3.warm([() => D3.man(lookOf(i), { t: 1, mv: false, up: false, atk: 0 })]); } catch (e) { console.warn('start', e); } bar.style.width = '70%'; center();
+  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1000))]); await Promise.race([VISTA.load().catch(() => { }), new Promise(r => setTimeout(r, 2500))]); bar.style.width = '100%'; await nap(Math.max(0, 900 - performance.now())); // numele studioului se vede măcar o clipă
   wake(); try { MX ??= mixer(AC); } catch { } await nap(); window.booting = false; music(1); await nap(); // unde e voie, muzica pornește singură; pe iPhone, la prima atingere
   try { await enter(); } catch (e) { console.warn('enter', e); } s.hidden = true;
   setTimeout(fetchBoxes, 1500);
