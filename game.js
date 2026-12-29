@@ -88,8 +88,11 @@ function cast(m, ps) {
   for (const p of ps) { const l = p.look; for (const o of [{ lamp: true }, { lamp: false }]) for (const s of [st, { ...st, atk: .5 }, { ...st, mv: true, gv: 160 }]) L.push(() => D3.man({ ...l, ...o }, s)); L.push(() => D3.man({ ...l, swim: 1 }, st), () => D3.man({ ...l, weapon: 'none', cape: null }, st), () => D3.man({ ...l, sit: 1, weapon: 'none', lamp: false, item: -1 }, st)); for (let i = 0; i < ITEMS.length; i++) L.push(() => D3.man({ ...l, lamp: false, item: i, ht: .5 }, st)); }
   if (ps.some(p => p.h.sp === 'pets')) L.push(() => D3.wolf(['#a8845c', '#7a5a3c', '#f0dcc0'], { t: 1, atk: 0 }));
   L.push(() => D3.car({ t: 0, spin: 0, turn: 0, v: 0, lights: 0, paint: '#ffffff', who: ps.map(p => p.look) })); for (const k of ['wood', 'key', 'car', 'pow']) L.push(() => D3.chest(k, 1));
-  for (const k of foes) for (const w of [0, 1]) L.push(() => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: w * .5, wind: w }))); for (const w of [0, 1]) L.push(() => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: w * .5, wind: w }))); return L;
+  for (const k of foes) for (const w of [0, 1]) L.push(() => tinted(FOES[k], () => D3.foe(FOES[k], { t: 1, atk: w * .5, wind: w }))); return L;
 }
+// bossul stă departe, deci se sculptează bucată cu bucată după ce a pornit jocul
+const castBoss = m => [0, 1].map(w => () => tinted(BOSSES[m.boss], () => D3.boss(BOSSES[m.boss].art || m.boss, { t: 1, atk: w * .5, wind: w })));
+function bossLater() { const L = G.later; if (!L || !L.length || !D3.on() || (G.lf = (G.lf || 0) + 1) % 5) return; try { if (D3.step(L[0])) L.shift(); } catch (e) { console.warn('later', e); L.shift(); } }
 const wilds = () => { if (!G.M.up) return; [0, 1].forEach(treeArt); for (const [k, v] of WILDS) wildArt(k, v); };
 // pașii pregătirii; după ei begin() pornește aproape imediat
 function prep(mi, hero) {
@@ -98,19 +101,31 @@ function prep(mi, hero) {
 }
 // intră pe o hartă cu ecranul de încărcare; bara merge, nimic nu pare blocat
 let LOADING = false;
+// pozele unei hărți și ale eroilor
+const assets = (mi, hero) => Promise.all([D3.skins(), SOILPIC.load(MAPS[mi].b), NATPIC.load(MAPS[mi].b), ...[HEROES[hero], ...party().map(o => HEROES[o.hero])].map(h => PHOTO.load(h.look.fit))]);
+// cât stai în meniu, harta aleasă se pregătește singură, câte puțin, ca jocul să pornească aproape imediat; se oprește cât atingi ecranul
+const AHEAD = { key: '', mi: -1, L: null, i: 0, ok: false, touch: 0, done: -1 }, aheadKey = (mi, hero) => mi + '|' + hero + '|' + party().map(o => o.hero);
+function ahead() {
+  if (mode !== 'menu' || LOADING || window.booting || document.hidden || guest() || !D3.on()) return; const mi = save.map, hero = save.hero, k = aheadKey(mi, hero), now = performance.now();
+  if (AHEAD.key !== k) { Object.assign(AHEAD, { key: k, mi, L: null, i: 0, ok: false, touch: now }); return; }
+  if (now - AHEAD.touch < 700) return; if (!AHEAD.ok) { if (AHEAD.wait !== k) { AHEAD.wait = k; assets(mi, hero).then(() => { if (AHEAD.wait === k) AHEAD.wait = ''; if (AHEAD.key === k) AHEAD.ok = true; }); } return; }
+  try { AHEAD.L ||= prep(mi, hero); if (AHEAD.i < AHEAD.L.length) { AHEAD.done = -1; do AHEAD.L[AHEAD.i++](); while (AHEAD.i < AHEAD.L.length && performance.now() - now < 10); if (AHEAD.i === AHEAD.L.length) AHEAD.done = mi; } } catch (e) { console.warn('ahead', e); AHEAD.i = AHEAD.L ? AHEAD.L.length : 0; }
+}
+setInterval(ahead, 90); for (const n of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(n, () => { AHEAD.touch = performance.now(); }, { passive: true, capture: true });
 async function enterMap(mi, hero) {
-  if (LOADING) return; if (!D3.on() || GROUND.mi === mi) return begin(mi, hero); LOADING = true; const q = $('ld'), bar = q.querySelector('i'), was = mode, nap = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))); q.querySelector('b').textContent = MAPS[mi].name; bar.style.transform = 'scaleX(.03)'; q.hidden = false; music(4); await nap();
-  try { await Promise.race([Promise.all([HEROES[hero], ...party().map(o => HEROES[o.hero])].map(h => PHOTO.load(h.look.fit))), new Promise(r => setTimeout(r, 4000))]); const L = prep(mi, hero); let t = performance.now(); for (let i = 0; i < L.length; i++) { L[i](); if (performance.now() - t > 30) { bar.style.transform = `scaleX(${.05 + .85 * (i + 1) / L.length})`; music(3); await nap(); t = performance.now(); } } } catch (e) { console.warn('prep', e); }
+  const k = aheadKey(mi, hero), mine = AHEAD.key === k && AHEAD.L;
+  if (LOADING) return; if (!D3.on() || GROUND.mi === mi && AHEAD.done === mi) return begin(mi, hero); LOADING = true; const q = $('ld'), bar = q.querySelector('i'), was = mode, nap = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))); q.querySelector('b').textContent = MAPS[mi].name; bar.style.transform = 'scaleX(.03)'; q.hidden = false; music(4); await nap();
+  try { if (!mine) await Promise.race([assets(mi, hero), new Promise(r => setTimeout(r, 4000))]); const L = mine || prep(mi, hero); let t = performance.now(); for (let i = mine ? AHEAD.i : 0; i < L.length; i++) { L[i](); if (performance.now() - t > 60) { bar.style.transform = `scaleX(${.05 + .85 * (i + 1) / L.length})`; music(3); await nap(); t = performance.now(); } } } catch (e) { console.warn('prep', e); }
   if (mode === was && !guest()) begin(mi, hero); await nap(); LOADING = false; last = performance.now(); q.hidden = true;
 }
 function begin(mi, hero, got = [], who = party(), pow = 0) {
-  shutBag(); shutMap(); if (hosting()) NET.run++; if (who.length === 1 && !online()) who[0].hero = hero; const m = MAPS[mi], M = makeMap(m), h = HEROES[who[0].hero];
+  shutBag(); shutMap(); Object.assign(AHEAD, { key: '', L: null, i: 0, ok: false, done: mi }); if (hosting()) NET.run++; if (who.length === 1 && !online()) who[0].hero = hero; const m = MAPS[mi], M = makeMap(m), h = HEROES[who[0].hero];
   G = { mi, m, M, h, hero, D: DIFF[save.diff], t: 0, stop: 0, shake: 0, foes: [], shots: [], bits: [], loot: [], loot2: [], pals: [], fx2: [], fx: [], nums: [], amb: [], got: [], boss: null, gateOpen: false, kills: 0, coins: 0, flowT: 0, F: null,
     uid: 0, last: 0, gone: [], tough: 1 + (who.length - 1) * .4, ps: who.map((o, i) => makePlayer(o, M.start.x + (i % 2 ? 26 : 0), M.start.y + (i > 1 ? 26 : 0))) };
   G.car = newCar(); G.ck = 0; requestAnimationFrame(drawIcon);
   G.me = G.p = G.ps.find(p => p.peer && p.peer === NET.me) || G.ps[0]; G.h = G.me.h; G.hero = G.me.hero;
   tinted(m, () => { G.ground = paintGround(mi, M); }); G.props = m.kind === 'fort' ? null : props(mi); G.walls = G.props ? null : wallArt(m); castShadows(); plant(); LAND.load();
-  { const t = D3.tick(); wilds(); D3.warm(cast(m, G.ps)); if (D3.on()) D3.sweep(t); }
+  { const t = D3.tick(); wilds(); D3.warm(cast(m, G.ps)); if (D3.on()) D3.sweep(t); G.later = castBoss(m); }
   const r = rng(m.seed + 99), free = []; M.reach.forEach((d, i) => { if (d > 11 && M.g[i] !== BRIDGE && M.g[i] !== STEP) free.push({ x: i % W * T + 24, y: (i / W | 0) * T + 24 }); });
   const at = () => free[r() * free.length | 0];
   M.spots.forEach((s, i) => { if (got.includes(i)) { G.got.push(i); return; } G.loot.push({ k: 'apple', i, ...s, t: 0 }); for (let j = 0; j < 4; j++) { const a = j * TAU / 4 + .7; foe(m.foes[j % 3], s.x + Math.cos(a) * 85, s.y + Math.sin(a) * 85); } });
@@ -224,13 +239,13 @@ function wakeBoss() {
   const d = BOSSES[G.m.boss], [, a, b] = G.D; G.boss = { ...d, boss: true, id: G.m.boss, x: G.M.arena.x, y: G.M.arena.y - 60, hp: d.hp * a * (G.tough * 1.75 - .75), max: d.hp * a * (G.tough * 1.75 - .75), dmg: d.dmg * b, t: 0, st: 'intro', tm: 1.6, i: 0, face: -1, hurt: 0, wind: 0, atk: 0, mv: false };
   G.foes = G.foes.filter(f => dist(f, G.boss) > 330); $('bb').hidden = false; $('bname').textContent = d.name; say(d.name, 2); SFX.gate(); G.shake = calm ? 0 : 10;
 }
-function shotE(x, y, a, v, d, col, r = 8) { G.shots.push({ id: ++G.uid, t0: G.t, e: 1, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 3, d, col, r }); }
+function shotE(x, y, a, v, d, col, r = 8) { v *= FOEV; G.shots.push({ id: ++G.uid, t0: G.t, e: 1, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 3, d, col, r }); }
 function bossAI(b, dt) {
   if (b.ice > 0) { b.ice -= dt; b.hurt -= dt; b.mv = false; return; } // înghețată
   if (b.stun > 0) { b.stun -= dt; dt *= .4; }
   const p = aim(b), ang = Math.atan2(p.y - b.y, p.x - b.x), rage = b.hp < b.max / 2 ? 1.35 : 1; b.t += dt; b.tm -= dt * (b.st === 'chase' ? rage : 1); b.hurt -= dt; b.atk = Math.max(0, b.atk - dt * 3); b.mv = false; if (b.st !== 'charge') b.face = p.x > b.x ? 1 : -1;
   if (b.st === 'intro') { if (b.tm < 0) { b.st = 'chase'; b.tm = 1.2; } return; }
-  if (b.st === 'chase') { b.mv = true; if (dist(b, p) > b.r + 14) move(b, Math.cos(ang) * b.spd * rage * dt, Math.sin(ang) * b.spd * rage * dt); if (b.tm < 0) { b.mvk = b.moves[b.i++ % b.moves.length]; b.st = 'wind'; b.wind = 1; b.tm = .75; b.a = ang; if (b.mvk === 'slam') for (let i = 0; i < 3 + (rage > 1 ? 2 : 0); i++) addFx({ k: 'slam', x: p.x + (i ? Math.random() * 240 - 120 : 0), y: p.y + (i ? Math.random() * 240 - 120 : 0), R: 62, l: .95 + i * .12, m: .95 + i * .12, d: b.dmg, col: b.shot }); if (b.mvk === 'charge') addFx({ k: 'lane', b, a: ang, l: .75, m: .75 }); } }
+  if (b.st === 'chase') { b.mv = true; if (dist(b, p) > b.r + 14) move(b, Math.cos(ang) * b.spd * FOEV * rage * dt, Math.sin(ang) * b.spd * FOEV * rage * dt); if (b.tm < 0) { b.mvk = b.moves[b.i++ % b.moves.length]; b.st = 'wind'; b.wind = 1; b.tm = .75; b.a = ang; if (b.mvk === 'slam') for (let i = 0; i < 3 + (rage > 1 ? 2 : 0); i++) addFx({ k: 'slam', x: p.x + (i ? Math.random() * 240 - 120 : 0), y: p.y + (i ? Math.random() * 240 - 120 : 0), R: 62, l: .95 + i * .12, m: .95 + i * .12, d: b.dmg, col: b.shot }); if (b.mvk === 'charge') addFx({ k: 'lane', b, a: ang, l: .75, m: .75 }); } }
   else if (b.st === 'wind') { if (b.tm < 0) { b.wind = 0; b.atk = 1; b.st = 'chase'; b.tm = 1.5; const n = rage > 1 ? 18 : 13;
       if (b.mvk === 'ring') { for (let i = 0; i < n; i++) shotE(b.x, b.y - 10, i * TAU / n + b.t, 170, b.dmg * .8, b.shot, 9); SFX.boom(); }
       if (b.mvk === 'fan') { for (let i = -3; i < 4; i++) shotE(b.x, b.y - 10, ang + i * .17, 270, b.dmg * .8, b.shot, 10); SFX.boom(); }
@@ -248,7 +263,7 @@ function bossAI(b, dt) {
 function walkPlayer(p, dt, i) {
   let { x: ix, y: iy } = i; const l = Math.hypot(ix, iy); p.mv = l > .15;
   if (p.mv && p.atk < .3) { p.fx = ix / l; p.fy = iy / l; if (Math.abs(ix) > .2) p.face = Math.sign(ix); p.up = p.fy < -.75; }
-  const sp = p.h.spd * (1 + save.up.spd * .03) * (p.song > 0 ? 1.3 : 1) * (tile(p.x, p.y) === STEP ? .66 : 1) * (1 - .4 * (p.deep || 0)), ds = p.dash > 0; if (ds && !p.mv || p.lunge > 0) { ix = p.fx; iy = p.fy; } const v = p.lunge > 0 ? 980 : ds ? 560 : sp * (i.act ? .85 : 1), x0 = p.x, y0 = p.y;
+  const sp = p.h.spd * HEROV * (1 + save.up.spd * .03) * (p.song > 0 ? 1.3 : 1) * (tile(p.x, p.y) === STEP ? .66 : 1) * (1 - .4 * (p.deep || 0)), ds = p.dash > 0; if (ds && !p.mv || p.lunge > 0) { ix = p.fx; iy = p.fy; } const v = p.lunge > 0 ? 980 : ds ? 560 : sp * (i.act ? .85 : 1), x0 = p.x, y0 = p.y;
   move(p, (ix * v + p.vx) * dt, (iy * v + p.vy) * dt); p.vx *= .0008 ** dt; p.vy *= .0008 ** dt; if (ds && Math.random() < .6) addFx({ k: 'trail', x: p.x, y: p.y, l: .2, m: .2, face: p.face });
   if (duo()) { const o = G.ps[1 - p.ctl], mx = (vw - 120) / (cam.b * .6), my = (vh - 190) / (cam.b * .6); if (Math.abs(p.x - o.x) > mx && Math.abs(p.x - o.x) > Math.abs(x0 - o.x)) p.x = x0; if (Math.abs(p.y - o.y) > my && Math.abs(p.y - o.y) > Math.abs(y0 - o.y)) p.y = y0; }
 }
@@ -284,7 +299,7 @@ function update(dt) {
     let a = Math.atan2(p.y - f.y, p.x - f.x); if (f.range && los && d < f.range * .6) a += Math.PI; else if (d < reach) continue;
     if (!los || !f.fly && d > 90) { const i = (f.y / T | 0) * W + (f.x / T | 0); let b = -1, q = G.F[i] < 0 ? 1e4 : G.F[i]; if (!los || G.F[i] > d / T * 1.6) { for (const n of [1, -1, W, -W]) if (G.F[i + n] >= 0 && G.F[i + n] < q) { q = G.F[i + n]; b = i + n; } if (b >= 0) a = Math.atan2((b / W | 0) * T + 24 - f.y, b % W * T + 24 - f.x); } }
     let ax = Math.cos(a), ay = Math.sin(a); for (const o of G.foes) if (o !== f) { const q = dist(o, f); if (q < f.r + o.r && q > .1) { ax += (f.x - o.x) / q * .8; ay += (f.y - o.y) / q * .8; } }
-    f.mv = true; move(f, ax * f.spd * dt, ay * f.spd * dt);
+    f.mv = true; move(f, ax * f.spd * FOEV * dt, ay * f.spd * FOEV * dt);
   }
   if (G.boss) bossAI(G.boss, dt); if (mode !== 'play') return;
   // proiectile
@@ -358,14 +373,16 @@ function groundFx() { const { el, hoop, rect } = LAND; for (const e of G.fx) { c
   if (e.k === 'slam') { el(e.x, e.y, e.R, e.R * .8, '#e22832', .22); el(e.x, e.y, e.R * z, e.R * .8 * z, '#e22832', .4); hoop(e.x, e.y, e.R, e.R * .8, '#ff6a5a'); }
   if (e.k === 'lane') { rect(0, -30, 370, 60, '#e22832', .25, e.a, e.b.x, e.b.y); rect(0, -30, 370 * z, 60, '#e22832', .35, e.a, e.b.x, e.b.y); } } }
 function wallBlock(c, x, y, i) { const front = G.M.g[i + W] !== SOLID; c.drawImage(G.walls[(i * 7919 >> 3) % 4 + (front ? 4 : 0)], x, y - 26, T, 74); const o = d => G.M.g[i + d] !== SOLID; c.fillStyle = 'rgba(255,232,205,.34)'; if (o(-1)) c.fillRect(x, y - 26, 1.6, T); if (o(-W)) c.fillRect(x, y - 26, T, 1.8); if (o(1)) { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x + T - 2, y - 26, 2, T); } if (front && i % 5 === 0) { const f = Math.sin(G.t * 11 + i) * 1.5; glow(c, x + 24, y + 26, 62 + f * 2, '#ff9a3c'); line(c, [[x + 24, y + 42], [x + 24, y + 31]], '#3a2418', 4); box(c, x + 20, y + 29, 8, 3, 1, '#4a4a50'); ell(c, x + 24, y + 24, 4.4, 7.5 + f, '#ff7a1e'); ell(c, x + 24, y + 26, 2.4, 4.5 + f, '#ffe9a0'); } }
+const FOEINK = [.8, .77, .76, 1]; // monștrii: aceeași lumină ca eroii fotografiați, fără să se albească la soare
 function drawActor(c, e, fn, sc = 1) { c.save(); c.translate(e.x + e.r * .3, e.y + 8); c.scale(e.r * 1.7, e.r * .62); c.fillStyle = unit(c, 'g', '#05030c'); c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.fill(); c.restore(); c.save(); c.translate(e.x, e.y + 8); c.scale(e.face * sc, sc); if (e.hurt > 0) { c.translate(Math.sin(e.t * 90) * 2, 0); c.globalAlpha = .6; } actor(c, e, q => fn(q || c), sc, ['wolf', 'bat'].includes(e.art) || e.id === 'gnarl' || e.k === 'wolf'); c.restore(); }
 // pașii: cât s-a mișcat fiecare de la cadrul trecut; de aici iau picioarele faza, iar pământul urmele
 const NOFEET = /shark|gator|bat|ghost|bird|spirit|worm/;
+const HEROV = .58, FOEV = .66; // cât din viteza scrisă în tabel se folosește: eroii merg, nu zboară, iar monștrii țin pasul cu ei
 function strides() {
   const dt = clamp(G.t - (G.gl ?? G.t), 0, .1), S = G.steps ||= []; G.gl = G.t; if (!dt) return;
   const one = (e, z, hero) => {
-    const dx = e.x - (e.gx ?? e.x), dy = e.y - (e.gy ?? e.y), l0 = Math.hypot(dx, dy), l = Math.hypot(dx, dy * 1.25) / z, on = e.mv && l0 < 70 && l / dt > 10; e.gx = e.x; e.gy = e.y; e.gv = (e.gv || 0) + ((on ? l / dt : 0) - (e.gv || 0)) * (1 - Math.exp(-dt * 12)); e.ga = (e.ga || 0) + ((on ? 1 : 0) - (e.ga || 0)) * (1 - Math.exp(-dt * 14)); e.gp ??= 0; e.gt ??= e.t || 0; if (!on) return;
-    const [L, d] = (hero ? PHOTO : D3).pace(e.gv), was = Math.floor(e.gp * 2); e.gp += l / (2 * L / d); e.gt += l / 110; e.gdx = dx / l0; e.gdy = dy / l0; const n = Math.floor(e.gp * 2); if (n === was) return; e.sn = n;
+    const dx = e.x - (e.gx ?? e.x), dy = e.y - (e.gy ?? e.y), l0 = Math.hypot(dx, dy), l = Math.hypot(dx, dy * (hero ? 1.08 : 1.25)) / z, on = e.mv && l0 < 70 && l / dt > 10; e.gx = e.x; e.gy = e.y; e.gv = (e.gv || 0) + ((on ? l / dt : 0) - (e.gv || 0)) * (1 - Math.exp(-dt * 12)); e.ga = (e.ga || 0) + ((on ? 1 : 0) - (e.ga || 0)) * (1 - Math.exp(-dt * 14)); e.gp ??= 0; e.gt ??= e.t || 0; if (!on) return;
+    const [L, d] = (hero ? PHOTO : D3).pace(e.gv), was = Math.floor(e.gp * 2); e.gp += l / (2 * L / d * (hero ? PHOTO.fit(e.look.fit) : 1)); e.gt += l / 110; e.gdx = dx / l0; e.gdy = dy / l0; const n = Math.floor(e.gp * 2); if (n === was) return; e.sn = n;
     if (calm || e.boss || NOFEET.test(e.m3 || e.art || '') || Math.abs(e.x - G.cx) > 700 || Math.abs(e.y - G.cy) > 700) return; const g = tile(e.x, e.y); if (g !== FLOOR && g !== PATH) return; const q = n % 2 ? -1 : 1; S.push({ x: e.x + e.gdx * L * z * .8 - e.gdy * 3.4 * q * z, y: e.y + 7 + e.gdy * L * z * .5 + e.gdx * 2.2 * q * z, a: Math.atan2(e.gdy * .7, e.gdx), z, t: G.t }); if (S.length > 420) S.shift();
   };
   for (const p of G.ps) if (!p.ride && !p.down) one(p, 1, 1); for (const f of G.foes) one(f, f.z3 || f.size || (f.art === 'imp' && !f.m3 ? .84 : 1)); for (const o of G.pals) if (o.k === 'wolf') one(o, 1); if (G.boss) one(G.boss, D3.bossZ(G.boss.art || G.boss.id)); G.steps = S.filter(o => G.t - o.t < 5);
@@ -402,7 +419,7 @@ function render() {
     if (e.k === 'slam') { ell(c, e.x, e.y, e.R, e.R * .8, 'rgba(226,40,50,.22)'); ell(c, e.x, e.y, e.R * z, e.R * .8 * z, 'rgba(226,40,50,.4)'); c.strokeStyle = '#ff6a5a'; c.lineWidth = 3; c.beginPath(); c.ellipse(e.x, e.y, e.R, e.R * .8, 0, 0, TAU); c.stroke(); }
     if (e.k === 'lane') { c.save(); c.translate(e.b.x, e.b.y); c.rotate(e.a); c.fillStyle = 'rgba(226,40,50,.25)'; c.fillRect(0, -30, 370, 60); c.fillStyle = 'rgba(226,40,50,.35)'; c.fillRect(0, -30, 370 * z, 60); c.restore(); } }
   for (const o of G.loot) if (Math.abs(o.x - cam.x) < hx + 60 && Math.abs(o.y - cam.y) < hy + 60) if (!three || o.k !== 'chest') Q.push([o.y, () => land ? lootGL(o) : lootArt(c, o)]);
-  strides(); if (three) D3.begin(); const Z3 = s * dpr * (land ? LAND.res() : STAGE.rich ? 1 : .7); if (three) for (const o of G.loot) if (o.k === 'chest' && Math.abs(o.x - cam.x) < hx + 60 && Math.abs(o.y - cam.y) < hy + 60) drawChest(c, o, Q, Z3, land, dt); const put3 = (e, q) => { if (land && !NOFEET.test(e.m3 || e.art || '')) LAND.feet(e, e.boss ? D3.bossZ(e.art || e.id) : 1); if (land) return LAND.hero(q, e.x + (e.hurt > 0 ? Math.sin(e.t * 90) * 2 : 0), e.y + 8, e.hurt > 0 ? .6 : 1, e.aqua); const a = c.globalAlpha; if (e.hurt > 0) c.globalAlpha = a * .6; D3.put(c, q, e.x + (e.hurt > 0 ? Math.sin(e.t * 90) * 2 : 0), e.y + 8); c.globalAlpha = a; };
+  strides(); if (three) D3.begin(); const Z3 = s * dpr * (land ? LAND.res() : STAGE.rich ? 1 : .7); if (three) for (const o of G.loot) if (o.k === 'chest' && Math.abs(o.x - cam.x) < hx + 60 && Math.abs(o.y - cam.y) < hy + 60) drawChest(c, o, Q, Z3, land, dt); const put3 = (e, q) => { if (land && !NOFEET.test(e.m3 || e.art || '')) LAND.feet(e, e.boss ? D3.bossZ(e.art || e.id) : 1); if (land) return LAND.hero(q, e.x + (e.hurt > 0 ? Math.sin(e.t * 90) * 2 : 0), e.y + 8, e.hurt > 0 ? .6 : 1, e.aqua, e.hurt > 0 ? undefined : FOEINK); const a = c.globalAlpha; if (e.hurt > 0) c.globalAlpha = a * .6; D3.put(c, q, e.x + (e.hurt > 0 ? Math.sin(e.t * 90) * 2 : 0), e.y + 8); c.globalAlpha = a; };
   for (const f of G.foes) if (Math.abs(f.x - cam.x) < hx + 60 && Math.abs(f.y - cam.y) < hy + 80) { const q3 = three && (f.aqua ? D3.add(Z3, yawFoe(f), 1.4, () => D3.pose(f.sk || 0, f.pt || 0, 0, true, () => D3.foe(f, f))) : D3.add(Z3, yawFoe(f), 1, () => tinted(f, () => D3.foe(f, f)))); Q.push([f.y + 8, () => { if (q3) { if (land && f.m3 === 'spirit') LAND.halo(f.x, f.y - 24, 46 + Math.sin(f.t * 3) * 3, f.c3[0]); else if (f.m3 === 'spirit') { const R = 44 + Math.sin(f.t * 3) * 3, h = c.createRadialGradient(f.x, f.y - 24, 4, f.x, f.y - 24, R); h.addColorStop(0, f.c3[0] + '88'); h.addColorStop(.5, f.c3[0] + '30'); h.addColorStop(1, f.c3[0] + '00'); c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = h; c.fillRect(f.x - R, f.y - 24 - R, R * 2, R * 2); c.restore(); } put3(f, q3); } else drawActor(c, f, c => tinted(f, () => drawFoe(c, f, f))); if (f.hp < f.max) { box(c, f.x - 17, f.y - 67, 34, 6, 3, '#1b0a14'); box(c, f.x - 16, f.y - 66, Math.max(2, 32 * f.hp / f.max), 4, 2, '#e23b4e'); } if (f.stun > 0) for (let i = 0; i < 3; i++) { const a = G.t * 5 + i * TAU / 3; ell(c, f.x + Math.cos(a) * 14, f.y - 52 + Math.sin(a) * 4, 3, 3, '#ffe08a'); } if (f.wind) { box(c, f.x - 2.5, f.y - 88, 5, 11, 2, '#ffcf4a'); ell(c, f.x, f.y - 73, 2.8, 2.8, '#ffcf4a'); } }]); }
   for (const o of G.pals) { const x = o.x - (o.lx ?? o.x), y = o.y - (o.ly ?? o.y); o.lx = o.x; o.ly = o.y; const q3 = three && D3.add(Z3, o.k === 'wolf' ? Math.hypot(x, y) > .15 ? yawOf(o, x, y) : o.yw ?? 0 : o.face * 1.3, 1, () => o.k === 'wolf' ? D3.wolf(['#a8845c', '#7a5a3c', '#f0dcc0'], o) : D3.turret(o)); Q.push([o.y + 8, () => { if (o.l < 1.5 && Math.sin(o.l * 20) > 0) return; if (q3) return put3(o, q3); if (o.k === 'wolf') return drawActor(c, o, c => wolf(c, ['#a8845c', '#7a5a3c', '#f0dcc0'], o)); drawActor(c, o, c => { [-12, 0, 12].forEach(x => line(c, [[0, -16], [x, 0]], '#5a3a24', 4)); box(c, -11, -31, 22, 17, 4, '#c98a3a'); ell(c, 0, -22, 5, 5, '#e0a93a'); box(c, 6, -28, 19, 8, 2, '#6a4a34'); if (o.cool > .18) ell(c, 28, -24, 6, 5, '#ffe08a'); }); }]); }
   drawCar(c, Q, three, Z3, land, inUp, put3); drawSplash(c, Q, land);
@@ -464,7 +481,7 @@ function resume() { $('veil').hidden = true; mode = 'play'; last = performance.n
 function lose() { mode = 'over'; release(); store(); const c = G.coins; setTimeout(() => G && mode === 'over' && panel('You were defeated', `You keep the ${c} coins you collected. Buy an upgrade and try again.`, [['Try again', () => begin(G.mi, G.hero)], ['Menu', toMenu, 1]], true), 700); }
 function reward(mi, t) { const old = save.done[mi], best = !old || t < old; if (best) save.done[mi] = t; if (mi <= save.open) save.open = Math.max(save.open, Math.min(MAPS.length - 1, mi + 1)); store(); return { old, best }; }
 function win() {
-  const b = G.boss; G.won = true; mode = 'over'; release(); b.hp = 0; bits(b.x, b.y, '#ffcf4a', 60, 320); SFX.apple(); SFX.boom(); G.shake = calm ? 0 : 14; G.coins += 60; save.coins += 60; const t = Math.round(G.t), nx = G.mi + 1, { best, old } = reward(G.mi, t); if (nx < MAPS.length) save.map = nx; store();
+  const b = G.boss; G.won = true; mode = 'over'; release(); b.hp = 0; bits(b.x, b.y, '#ffcf4a', 60, 320); SFX.apple(); SFX.boom(); G.shake = calm ? 0 : 14; G.coins += 60; save.coins += 60; const t = Math.round(G.t), nx = G.mi + 1, { best, old } = reward(G.mi, t); if (nx < MAPS.length && D3.on()) assets(nx, G.hero); if (nx < MAPS.length) save.map = nx; store();
   const tm = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, end = nx >= MAPS.length, ask = window.FEEDBACK && !old && (G.mi === 0 || G.mi % 6 === 2 || end); G.boss = null; // FEEDBACK: adresa paginii, doar pe itch.io; întreabă rar, la prima trecere $('bb').hidden = true;
   setTimeout(() => G && mode === 'over' && panel(end ? 'You saved Emberwild' : 'Map cleared', `${b.name} is defeated. Time ${tm}${best && old ? ', a new record' : ''}, ${G.kills} enemies beaten, ${G.coins} coins earned.` + (end ? ' Try another hero, or play on Hard.' : ` Next: ${MAPS[nx].name}.`) + (ask ? ' Enjoying Emberwild? A comment on the game page helps a lot.' : ''), (end ? [['Menu', toMenu]] : [['Next map', () => enterMap(nx, G.hero)], ['Menu', toMenu, 1]]).concat(ask ? [['Leave a comment', () => window.open(window.FEEDBACK, '_blank', 'noopener'), 1]] : []), true), 1100);
 }
@@ -551,7 +568,7 @@ const lift = e => { for (const j of [joy, joy2]) if (e.pointerId === j.id) { j.i
 /* ---------- bucla ---------- */
 let last = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame); if (LOADING) { last = now; return; } if (BOX.up) { last = now; netTick(0); music(); boxFrame(); return; } if (mode === 'play') pace(now - last); const dt = Math.max(0, Math.min(.033, (now - last) / 1000)); last = now;
+  requestAnimationFrame(frame); if (LOADING) { last = now; return; } if (BOX.up) { last = now; netTick(0); music(); boxFrame(); return; } if (mode === 'play') { pace(now - last); if (G) bossLater(); } const dt = Math.max(0, Math.min(.033, (now - last) / 1000)); last = now;
   netTick(dt); music(); if (mode === 'menu') { if (window.booting || now - (frame.m || 0) < 28) return; frame.m = now; if (storeFrame()) return; menuHeroes(now); return; }
   if (!G) return;
   if (mode === 'play') { if (guest()) guestUpdate(dt); else if (G.stop > 0) G.stop -= dt; else { let q = dt; if (G.slow > 0) { G.slow -= dt; q *= .42 + .58 * (1 - Math.min(1, G.slow * 4)); } update(q); } }
