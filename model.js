@@ -690,10 +690,11 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
     if (id === 'frog' && s.atk > .2) { K([0, 12, 12], [0, 12, 14 + s.atk * 24], 1.6, 1.6, '#e0607a', WE); E(0, 12, 15 + s.atk * 24, 2.8, 2.4, 2.8, '#e0607a', WE); }
   }
   const imp = { big: .68 };
-  function foe(f, s) { const o = SAT; SAT *= .8; foe1(f, s); SAT = o; }
+  const photo = (id, s) => { if (!id || AU || CAP || !PHOTO.has(id)) return false; if (PHOTO.ready(id)) { cur && (cur.ph ||= []).push(Object.assign(PHOTO.still(id, s, mt), { wet: cell[3] > 9 })); return true; } PHOTO.load(id); if (BUD < 1e9) MISS++; return BUD < 1e9; }; // monstrul din poză; până se încarcă, cel sculptat
+  function foe(f, s) { if (photo(f.pic, s)) return; const o = SAT; SAT *= .8; foe1(f, s); SAT = o; }
   function foe1(f, s) { if (RIG[f.m3]) return at(0, 0, 0, 0, 0, 0, () => RIG[f.m3](f.c3, s), f.z3 || 1); if (FOE[f.art]) return beast(f.art + f.col, s, f.art, e => FOE[f.art](f.col, e)); const look = f.art === 'imp' ? { ...f.look, ...imp } : f.look, S = { ...s, atk: s.wind ? .9 : s.atk }; at(0, 0, 0, 0, 0, 0, () => { if (f.art === 'imp') chain([[0, 27, -4, 1.4], [4, 16, -12, 1.1], [Math.sin(s.t * 6) * 4 + 6, 24, -18, .7]], look.skin, SK); man(look, S); }, f.art === 'imp' ? .84 : f.size || 1); }
   const RZ = { mossmaw: 1.98, gnarl: 1.9, shiver: 1.4, scorch: 1.82, marla: 2, goldjaw: 1.78, worm: 1.34, cake: 1.3, shroomking: 1.2, pumpkin: 1.96, crab: 1.4, robot: 1.86 };
-  const boss = (id, s) => { if (RB[id]) at(0, 0, 0, 0, 0, 0, () => { const o = SAT; SAT *= .74; RB[id]({ ...s, wind: s.wind || s.atk > .1 ? 1 : 0 }); SAT = o; }, RZ[id]); else if (BOSS[id]) at(0, 0, 0, 0, 0, 0, () => beast('boss' + id, s, id, e => BOSS[id](e, HOW[id][3] || ['cake', 'shroomking', 'crab'].includes(id) ? 0 : Math.sin(e.t * 3) * 1.5)), 1.35); };
+  const boss = (id, s, pic = s.pic) => { if (photo(pic, s)) return; if (RB[id]) at(0, 0, 0, 0, 0, 0, () => { const o = SAT; SAT *= .74; RB[id]({ ...s, wind: s.wind || s.atk > .1 ? 1 : 0 }); SAT = o; }, RZ[id]); else if (BOSS[id]) at(0, 0, 0, 0, 0, 0, () => beast('boss' + id, s, id, e => BOSS[id](e, HOW[id][3] || ['cake', 'shroomking', 'crab'].includes(id) ? 0 : Math.sin(e.t * 3) * 1.5)), 1.35); };
 
   /* ---------- cufărul: scânduri, benzi de metal bătute în nituri, broască; o = cât e de deschis ---------- */
   const CHEST = { wood: ['#8a5a30', '#6f4522', '#4a4a50', '#c79a3e', '#a3703e'], key: ['#2f6488', '#234c69', '#c8963a', '#f0c860', '#3a78a0'], car: ['#a42a1e', '#84200f', '#9aa2aa', '#d8dce0', '#c23c2c'], pow: ['#d8cfbc', '#b8ac96', '#d0a040', '#ffe08a', '#efe7d6'],
@@ -716,6 +717,8 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
   let cur = null, px = 0, py = 0, row = 0, Z = 1, list = [];
   const begin = () => { nA = nB = 0; tick++; for (const M of MESH.values()) M.n = 0; px = py = row = 0; list = []; };
   // z = pixeli reali pe unitate; u = de câte ori e mai mare locul (căpetenii)
+  // cât de mari pot fi toți ca să încapă pe foaie: L = [u, e important]; mulțimea se micșorează prima, eroii și căpetenia abia la urmă
+  function room(L, z) { const fit = (k, m) => { let x = 0, y = 0, r = 0; for (const [u, big] of L) { const Z = Math.min(z * (big ? m : k), 1900 / (120 * u)), w = Math.ceil(120 * u * Z) + 2, h = Math.ceil(104 * u * Z) + 2; if (x + w > AW) { x = 0; y += r; r = 0; } if (y + h > AH) return false; x += w; r = Math.max(r, h); } return true; }; let k = 1, m = 1; while (k > .12 && !fit(k, m)) { k *= .95; if (k < .5) m *= .95; } return [z * k, z * m]; }
   function add(z, yaw, u, fn, scale = 1, tilt = 0) { z = Math.min(z, 1900 / (120 * u)); const w = Math.ceil(120 * u * z) + 2, h = Math.ceil(104 * u * z) + 2; if (px + w > AW) { px = 0; py += row; row = 0; } if (py + h > AH) return null; const q = cur = { x: px, y: py, w, h, z, u }; px += w; row = Math.max(row, h); cell = [q.x + 45 * u * z, q.y + 82 * u * z, z, u]; mt = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; q.cell = cell; at(0, tilt ? 5 : 0, 0, tilt, yaw, 0, fn, scale * 1.07); list.push(q); return q; }
   // foaia pe care se desenează personajele: netezită (4 mostre), cât de înaltă e nevoie
   function paper(H) {
@@ -750,7 +753,7 @@ void main(){ shade(); if(wf<.5||mode!=2) return; float l=O.y-.55*sin(O.x*.42+wv*
   function warm(L) { if (!on()) return; if (MESH.size > 260) sweep(tick - 400); for (const f of L) { begin(); add(1, 0, 1, f); } begin(); }
   // sculptează cel mult o piesă din model; adevărat când e gata tot
   function step(f) { BUD = 1; MISS = 0; try { warm([f]); } finally { BUD = 1 / 0; } return !MISS; }
-  return { skins, gait, pace, bossZ: id => RZ[id] || 1.35, on, cv: gcv, ctx: () => gl, gen: () => gen, paper: () => sheet3, W: AW, warm, step, sweep: t => MESH.size > 90 && sweep(t), tick: () => tick, swept: () => SW, begin, add, end, put, pose, chest, man, foe, boss, car, wolf: (k, s) => FOE.wolf(k, s), turret: TURRET, keys: () => [...MESH.keys()], stats: () => [nA, nB, list.length, MESH.size, [...MESH.values()].reduce((a, M) => a + M.k / 3 * M.n, 0), Math.round(TIME), [...MESH.values()].reduce((a, M) => a + M.k2 / 3 * M.n, 0)] };
+  return { skins, gait, pace, bossZ: id => RZ[id] || 1.35, on, cv: gcv, ctx: () => gl, gen: () => gen, paper: () => sheet3, W: AW, warm, step, sweep: t => MESH.size > 90 && sweep(t), tick: () => tick, swept: () => SW, begin, room, add, end, put, pose, chest, man, foe, boss, car, wolf: (k, s) => FOE.wolf(k, s), turret: TURRET, keys: () => [...MESH.keys()], stats: () => [nA, nB, list.length, MESH.size, [...MESH.values()].reduce((a, M) => a + M.k / 3 * M.n, 0), Math.round(TIME), [...MESH.values()].reduce((a, M) => a + M.k2 / 3 * M.n, 0)] };
 })();
 // încotro privește un personaj: jucătorii spre țintă, monștrii spre cel mai apropiat erou sau spre unde merg
 function yawOf(e, x, y) { if (Math.abs(x) + Math.abs(y) < .01) return e.yw ?? 0; const g = Math.atan2(x, y); if (e.yw === undefined) return e.yw = g; let d = (g - e.yw + Math.PI * 3) % TAU - Math.PI; return e.yw += d * .22; }

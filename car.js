@@ -174,6 +174,7 @@ function hangarDoor(c) { // ușa rulantă, cu lacăt; (0, 0) e marginea de sus
 let HGA = {}; // fără placă video: desenele hangarului, păstrate
 function drawHangar(c, Q, land, inUp) {
   const h = hangar(); if (!h || !inUp(h.x, h.y - 120, 134, 160)) return; const art = (k, w, H0, ox, oy, fn, z) => HGA[k] ||= LAND.art(w, H0, ox, oy, fn, z)(), k0 = 'hangar' + G.mi, o = k => clamp(k, 0, 1), t = G.car.st > 1 ? 1 : G.car.st ? o(G.car.t) : 0, d = 1 - t * .9; if (HGA.mi !== G.mi) HGA = { mi: G.mi };
+  if (DECOR.ok()) { const n = '#c3c8bd'; Q.push([h.y - 60, () => { DECOR.put(c, land, 'hangar', h.x, h.y, 1, 1, n); if (land) for (const q of [-1, 1]) LAND.halo(h.x + q * 82, h.y - 54, 40, '#ffd890', .6); }]); Q.push([h.y + 1, () => { if (land) LAND.spr('hdoor', () => DECOR.art('hdoor', n), -64, 0, 128, 80, h.x, h.y - 78, 1, 1, 0, d); else c.drawImage(DECOR.get('hdoor', n), h.x - 64, h.y - 78, 128, 80 * d); }]); return; }
   Q.push([h.y - 60, () => { if (land) { LAND.spr(k0, LAND.art(268, 290, 134, 266, hangarArt, 1.6), -134, -266, 268, 290, h.x, h.y); for (const q of [-1, 1]) LAND.halo(h.x + q * 92, h.y - 80, 40, '#ffd890', .6); } else c.drawImage(art('b', 268, 290, 134, 266, hangarArt, 1.6), h.x - 134, h.y - 266, 268, 290); }]);
   Q.push([h.y + 1, () => { if (land) LAND.spr('hdoor', LAND.art(128, 80, 64, 0, hangarDoor, 2), -64, 0, 128, 80, h.x, h.y - 78, 1, 1, 0, d); else c.drawImage(art('d', 128, 80, 64, 0, hangarDoor, 2), h.x - 64, h.y - 78, 128, 80 * d); }]);
 }

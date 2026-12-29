@@ -195,3 +195,5 @@ Object.assign(FOES, {
   gator: { m3: 'gator', c3: ['#4d5a34', '#a8a078'], name: 'Alligator', art: 'fin', aqua: 1, hp: 140, spd: 138, dmg: 22, r: 18, col: ['#4d5a34', '#a8a078'] },
 });
 FOE_ART.fin = (c, k, s) => { c.save(); c.scale(1.5, 1); ell(c, 0, -5, 22, 7, k[0]); poly(c, [[-6, -10], [2, -26], [8, -10]], k[0]); ell(c, 14, -7, 2, 2, '#ffcf4a'); if (s.wind) poly(c, [[12, -4], [24, -8], [22, 1]], '#fff3df'); c.restore(); };
+// fiecare monstru și fiecare căpetenie are poza ei: pics/pf_<monstru>.webp, pics/pb_<căpetenie>.webp (vezi photo.js)
+for (const k in FOES) FOES[k].pic = 'f_' + k.replace(/_\d+$/, ''); for (const m of MAPS) BOSSES[m.boss].pic = 'b_' + m.boss;
